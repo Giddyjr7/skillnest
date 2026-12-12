@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "react-native";
 import * as Google from "expo-auth-session/providers/google";
 import type { BackendRole } from "../services/apiTypes";
@@ -21,9 +21,37 @@ export function useGoogleSignIn(
   const [nonce, setNonce] = useState<string | null>(null);
   const [pendingRole, setPendingRole] = useState<BackendRole | undefined>();
   const [isStarting, setIsStarting] = useState(false);
+  const [isNonceLoading, setIsNonceLoading] = useState(false);
+  const [nonceExpiresAt, setNonceExpiresAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isCompleting, setIsCompleting] = useState(false);
-  const promptedNonceRef = useRef<string | null>(null);
+  const handledResponseRef = useRef<unknown>(null);
+
+  const fetchNonce = useCallback(async (clearError = true) => {
+    setIsNonceLoading(true);
+    try {
+      const nonceResponse = await issueGoogleNonce();
+      setNonce(nonceResponse.nonce);
+      setNonceExpiresAt(Date.now() + nonceResponse.expiresIn * 1000);
+      if (clearError) setError(null);
+    } catch (requestError) {
+      setNonce(null);
+      setNonceExpiresAt(null);
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Could not prepare Google sign-in.",
+      );
+    } finally {
+      setIsNonceLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (googleClientIdsConfigured()) {
+      void fetchNonce();
+    }
+  }, [fetchNonce]);
 
   const config = useMemo(
     () => ({
@@ -38,37 +66,29 @@ export function useGoogleSignIn(
 
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest(config);
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!nonce || !pendingRole || !request) return;
-    if (promptedNonceRef.current === nonce) return;
-    promptedNonceRef.current = nonce;
+  const clearAttempt = () => {
+    setNonce(null);
+    setNonceExpiresAt(null);
+    setPendingRole(undefined);
+    setIsStarting(false);
+  };
 
-    void promptAsync().then((result) => {
-      if (cancelled) return;
-      if (result.type === "cancel" || result.type === "dismiss") {
-        setIsStarting(false);
-        setPendingRole(undefined);
-        setNonce(null);
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [nonce, pendingRole, request, promptAsync]);
+  const isPreparing = isNonceLoading || Boolean(nonce && !request);
 
   useEffect(() => {
-    if (!response || isCompleting) return;
+    if (!response || response === handledResponseRef.current || isCompleting) {
+      return;
+    }
+    if (response.type !== "success" && response.type !== "error") return;
+    handledResponseRef.current = response;
 
     if (response.type === "success") {
       const idToken =
         response.params.id_token ?? response.authentication?.idToken;
       if (!idToken) {
         setError("Google did not return an ID token.");
-        setNonce(null);
-        setPendingRole(undefined);
-        setIsStarting(false);
+        clearAttempt();
+        void fetchNonce(false);
         return;
       }
 
@@ -82,6 +102,7 @@ export function useGoogleSignIn(
         .then(async (signInResponse) => {
           await onSuccess?.(signInResponse);
           setNonce(null);
+          setNonceExpiresAt(null);
           setPendingRole(undefined);
           setError(null);
         })
@@ -91,20 +112,23 @@ export function useGoogleSignIn(
               ? signInError.message
               : "Google sign-in failed.",
           );
+          clearAttempt();
+          void fetchNonce(false);
         })
         .finally(() => {
           setIsStarting(false);
           setIsCompleting(false);
         });
-    } else if (response.type === "error") {
-      setError("Google authentication was not completed.");
-      setNonce(null);
-      setPendingRole(undefined);
-      setIsStarting(false);
+    } else {
+      setError(
+        response.error?.message || "Google authentication was not completed.",
+      );
+      clearAttempt();
+      void fetchNonce(false);
     }
-  }, [response, nonce, pendingRole, isCompleting]);
+  }, [response, nonce, pendingRole, isCompleting, fetchNonce, onSuccess]);
 
-  const start = async (role?: BackendRole) => {
+  const start = (role?: BackendRole) => {
     setError(null);
     if (!googleClientIdsConfigured()) {
       setError(
@@ -113,25 +137,52 @@ export function useGoogleSignIn(
       return;
     }
 
-    setIsStarting(true);
-    promptedNonceRef.current = null;
-    try {
-      const nonceResponse = await issueGoogleNonce();
-      setPendingRole(role);
-      setNonce(nonceResponse.nonce);
-    } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Could not start Google sign-in.",
-      );
-      setIsStarting(false);
+    if (!nonce) {
+      setError("Google sign-in is preparing. Please try again in a moment.");
+      if (!isNonceLoading) void fetchNonce(false);
+      return;
     }
+
+    if (!request) {
+      setError("Google sign-in is still preparing. Please try again shortly.");
+      return;
+    }
+
+    if (nonceExpiresAt !== null && nonceExpiresAt <= Date.now()) {
+      setError("Google sign-in expired. Please try again when preparation finishes.");
+      clearAttempt();
+      void fetchNonce(false);
+      return;
+    }
+
+    setPendingRole(role);
+    setIsStarting(true);
+    void promptAsync()
+      .then((result) => {
+        if (result.type === "cancel" || result.type === "dismiss") {
+          clearAttempt();
+          void fetchNonce();
+        } else if (result.type === "locked") {
+          setError("A Google sign-in window is already open.");
+          clearAttempt();
+          void fetchNonce(false);
+        }
+      })
+      .catch((promptError) => {
+        setError(
+          promptError instanceof Error
+            ? promptError.message
+            : "Could not open Google sign-in.",
+        );
+        clearAttempt();
+        void fetchNonce(false);
+      });
   };
 
   return {
     start,
     isStarting,
+    isPreparing,
     error,
     setError,
     configured: googleClientIdsConfigured(),

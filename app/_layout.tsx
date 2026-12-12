@@ -13,6 +13,7 @@ import {
 } from '@expo-google-fonts/manrope';
 import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect } from 'react';
 import '../global.css';
 
@@ -21,6 +22,10 @@ import { UserProvider } from '../src/context/UserContext';
 import { JobsProvider } from '../src/context/JobsContext';
 
 import { AdminAuthProvider } from '../src/context/AdminAuthContext';
+
+if (typeof window !== 'undefined') {
+  WebBrowser.maybeCompleteAuthSession();
+}
 
 SplashScreen.preventAutoHideAsync();
 

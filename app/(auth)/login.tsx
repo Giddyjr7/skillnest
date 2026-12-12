@@ -1,6 +1,6 @@
 import { Link, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { AppIcon } from "../../src/components/AppIcon";
 import { AuthField, AuthShell } from "../../src/components/auth/AuthShell";
 import { Button } from "../../src/components/Button";
@@ -102,12 +102,20 @@ export default function LoginScreen() {
         accessibilityRole="button"
         accessibilityLabel="Sign in with Google"
         onPress={handleGoogleLogin}
-        disabled={googleSignIn.isStarting}
+        disabled={googleSignIn.isStarting || googleSignIn.isPreparing}
         className="mb-6 h-[54px] flex-row items-center justify-center gap-3 rounded-[14px] border border-white/25 bg-white/10 active:bg-white/15 md:border-border md:bg-white md:active:bg-bg-alt"
       >
-        <AppIcon name="logo-google" size={21} color="#4285F4" />
+        {googleSignIn.isStarting || googleSignIn.isPreparing ? (
+          <ActivityIndicator size="small" color="#4285F4" />
+        ) : (
+          <AppIcon name="logo-google" size={21} color="#4285F4" />
+        )}
         <Text className="font-inter-bold text-[14.5px] text-white md:text-ink">
-          Sign in with Google
+          {googleSignIn.isStarting
+            ? "Connecting to Google..."
+            : googleSignIn.isPreparing
+              ? "Preparing Google sign-in..."
+              : "Sign in with Google"}
         </Text>
       </Pressable>
 
