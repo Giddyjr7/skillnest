@@ -1,59 +1,66 @@
-import { Link, useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { AppIcon } from '../../../src/components/AppIcon';
-import { AuthField, AuthShell } from '../../../src/components/auth/AuthShell';
-import { Button } from '../../../src/components/Button';
-import { useUser } from '../../../src/context/UserContext';
+import { Link, useLocalSearchParams, useRouter } from "expo-router";
+import { useState } from "react";
+import { Pressable, Text, View } from "react-native";
+import { AppIcon } from "../../../src/components/AppIcon";
+import { AuthField, AuthShell } from "../../../src/components/auth/AuthShell";
+import { Button } from "../../../src/components/Button";
+import { useUser } from "../../../src/context/UserContext";
+import { useGoogleSignIn } from "../../../src/hooks/useGoogleSignIn";
 
-type SignupRole = 'client' | 'freelancer';
+type SignupRole = "client" | "freelancer";
 
 export default function SignupDetailsScreen() {
   const router = useRouter();
   const { role } = useLocalSearchParams<{ role?: string }>();
-  const { signupUser } = useUser();
-  const selectedRole: SignupRole = role === 'freelancer' ? 'freelancer' : 'client';
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const { applyBackendSession, authError } = useUser();
+  const selectedRole: SignupRole =
+    role === "freelancer" ? "freelancer" : "client";
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [emailSignupError, setEmailSignupError] = useState<string | null>(null);
+  const googleSignIn = useGoogleSignIn(async (response) => {
+    await applyBackendSession(response);
+    const backendRole =
+      response.user.role === "FREELANCER" ? "freelancer" : "client";
+    router.replace(`/onboarding/${backendRole}`);
+  });
 
-  const isFreelancer = selectedRole === 'freelancer';
-
-  const completeSignup = (name: string, signupEmail: string) => {
-    signupUser({
-      name,
-      email: signupEmail,
-      role: isFreelancer ? 'Freelancer' : 'Client',
-    });
-    router.push(`/onboarding/${selectedRole}`);
-  };
+  const isFreelancer = selectedRole === "freelancer";
 
   const handleSignup = () => {
-    completeSignup(fullName || 'Mira Vance', email || 'mira.vance@studio.com');
+    setEmailSignupError(
+      "Email/password signup is not implemented in the backend yet.",
+    );
   };
 
   const handleGoogleSignup = () => {
-    completeSignup('Google User', 'google.user@example.com');
+    void googleSignIn.start(isFreelancer ? "FREELANCER" : "CLIENT");
   };
 
   return (
     <AuthShell
-      eyebrow={isFreelancer ? 'Freelancer setup' : 'Client setup'}
-      title={isFreelancer ? 'Create your seller profile' : 'Create your client account'}
+      eyebrow={isFreelancer ? "Freelancer setup" : "Client setup"}
+      title={
+        isFreelancer
+          ? "Create your seller profile"
+          : "Create your client account"
+      }
       subtitle={
         isFreelancer
-          ? 'Add your details so clients can discover and hire you.'
-          : 'Add your details so you can post jobs and hire verified talent.'
+          ? "Add your details so clients can discover and hire you."
+          : "Add your details so you can post jobs and hire verified talent."
       }
       mobileHeadingInPanel
       hideMobileSubtitle
       mobilePanelVariant="glass"
-      onMobileEyebrowPress={() => router.replace('/signup')}
+      onMobileEyebrowPress={() => router.replace("/signup")}
     >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Sign up as a ${selectedRole} with Google`}
         onPress={handleGoogleSignup}
+        disabled={googleSignIn.isStarting}
         className="h-[54px] flex-row items-center justify-center gap-3 rounded-[14px] border border-white/25 bg-white/10 active:bg-white/15 md:border-border md:bg-white md:active:bg-bg-alt"
       >
         <AppIcon name="logo-google" size={21} color="#4285F4" />
@@ -62,9 +69,17 @@ export default function SignupDetailsScreen() {
         </Text>
       </Pressable>
 
+      {emailSignupError || googleSignIn.error || authError ? (
+        <Text className="mb-4 mt-4 text-center text-[13px] text-red-600">
+          {emailSignupError || googleSignIn.error || authError}
+        </Text>
+      ) : null}
+
       <View className="my-5 flex-row items-center gap-3">
         <View className="h-px flex-1 bg-white/25 md:bg-border" />
-        <Text className="text-[12px] text-white/70 md:text-gray-muted">or continue with email</Text>
+        <Text className="text-[12px] text-white/70 md:text-gray-muted">
+          or continue with email
+        </Text>
         <View className="h-px flex-1 bg-white/25 md:bg-border" />
       </View>
 
@@ -98,10 +113,16 @@ export default function SignupDetailsScreen() {
         mobileGlass
       />
 
-      <Button title="Create Account" onPress={handleSignup} className="mb-5 h-[54px] rounded-[14px]" />
+      <Button
+        title="Create Account"
+        onPress={handleSignup}
+        className="mb-5 h-[54px] rounded-[14px]"
+      />
 
       <View className="flex-row justify-center">
-        <Text className="text-white/75 md:text-gray-body">Already have an account? </Text>
+        <Text className="text-white/75 md:text-gray-body">
+          Already have an account?{" "}
+        </Text>
         <Link href="/login">
           <Text className="font-inter-bold text-pink">Log in</Text>
         </Link>
