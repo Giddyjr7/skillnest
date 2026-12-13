@@ -196,33 +196,6 @@ export const FEATURED_TALENT: TalentProfile[] = [
   },
 ];
 
-export const LATEST_JOBS = [
-  {
-    id: '1',
-    tag: 'Design',
-    title: 'Rebrand for a coffee roaster',
-    meta: 'Posted 2 hours ago · Remote',
-    proposals: 14,
-    budget: '$3,400',
-  },
-  {
-    id: '2',
-    tag: 'Development',
-    title: 'Marketing site build — 6 pages, React',
-    meta: 'Posted 1 day ago · Remote',
-    proposals: 22,
-    budget: '$5,200',
-  },
-  {
-    id: '3',
-    tag: 'Video',
-    title: 'Quarterly product launch film',
-    meta: 'Posted 2 days ago · On-site (Berlin)',
-    proposals: 8,
-    budget: '$2,800',
-  },
-];
-
 export const PORTFOLIO_ITEMS: PortfolioPreviewItem[] = [
   { id: '1', type: 'image', icon: 'image-outline' },
   { id: '2', type: 'video', icon: 'film-outline', duration: '0:42' },

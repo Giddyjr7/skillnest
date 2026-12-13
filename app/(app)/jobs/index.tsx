@@ -3,8 +3,22 @@ import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
 import { useRouter } from 'expo-router';
 import { JobItem, formatJobBudget } from '../../../src/constants/buyingData';
 import { useJobs } from '../../../src/context/JobsContext';
+import { useUser } from '../../../src/context/UserContext';
+import { FreelancerJobMarketplace } from '../../../src/components/jobs/FreelancerJobMarketplace';
 
 export default function MyJobsScreen() {
+  const { user } = useUser();
+  if (user.role === 'FREELANCER') {
+    return <FreelancerJobMarketplace />;
+  }
+  if (user.role !== 'CLIENT') {
+    return null;
+  }
+
+  return <ClientMyJobsScreen />;
+}
+
+function ClientMyJobsScreen() {
   const router = useRouter();
   const { jobs } = useJobs();
 

@@ -1,6 +1,8 @@
 import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import type {
+  BrowseJobsQuery,
+  BrowseJobsResponse,
   CurrentUserResponse,
   GoogleLoginRequest,
   GoogleLoginResponse,
@@ -269,6 +271,29 @@ export async function getCurrentUser(): Promise<CurrentUserResponse> {
   return request<CurrentUserResponse>("/users/me", {
     authenticated: true,
   });
+}
+
+export async function browseJobs(
+  query: BrowseJobsQuery = {},
+): Promise<BrowseJobsResponse> {
+  const params = new URLSearchParams();
+  if (query.page !== undefined) params.set("page", String(query.page));
+  if (query.pageSize !== undefined)
+    params.set("pageSize", String(query.pageSize));
+  if (query.category) params.set("category", query.category);
+  if (query.requiredSkills?.length)
+    params.set("requiredSkills", query.requiredSkills.join(","));
+  if (query.budgetMin) params.set("budgetMin", query.budgetMin);
+  if (query.budgetMax) params.set("budgetMax", query.budgetMax);
+  if (query.remotePreference)
+    params.set("remotePreference", query.remotePreference);
+  if (query.location) params.set("location", query.location);
+
+  const search = params.toString();
+  return request<BrowseJobsResponse>(
+    `/jobs${search ? `?${search}` : ""}`,
+    { authenticated: true },
+  );
 }
 
 export async function logout(): Promise<void> {

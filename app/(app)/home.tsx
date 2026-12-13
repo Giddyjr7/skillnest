@@ -1,16 +1,12 @@
 import React from "react";
 import { View, Text, ScrollView, Pressable } from "react-native";
 import { useRouter } from "expo-router";
-import {
-  CATEGORIES,
-  FEATURED_TALENT,
-  LATEST_JOBS,
-} from "../../src/constants/discoveryData";
+import { CATEGORIES, FEATURED_TALENT } from "../../src/constants/discoveryData";
 import { TalentCard } from "../../src/components/discovery/TalentCard";
 import { CategoryChip } from "../../src/components/discovery/CategoryChip";
-import { JobCard } from "../../src/components/discovery/JobCard";
 import { AppIcon } from "../../src/components/AppIcon";
 import { useUser } from "../../src/context/UserContext";
+import { LatestJobsPreview } from "../../src/components/jobs/LatestJobsPreview";
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -67,11 +63,12 @@ export default function HomeScreen() {
                 <AppIcon name="briefcase-outline" size={28} color="#10172A" />
               </View>
               <Text className="text-ink font-manrope-bold text-[22px] mb-1.5">
-                Find Work
+                {user.role === "CLIENT" ? "Manage Jobs" : "Find Work"}
               </Text>
               <Text className="text-ink/80 text-[14px] max-w-[280px]">
-                I have a skill and I'm looking for opportunities — browse open
-                jobs.
+                {user.role === "CLIENT"
+                  ? "Review the jobs you have posted."
+                  : "I have a skill and I'm looking for opportunities — browse open jobs."}
               </Text>
             </View>
             <Text className="text-ink font-inter-bold text-[20px] self-end mt-4">
@@ -128,28 +125,7 @@ export default function HomeScreen() {
           </ScrollView>
         </View>
 
-        {/* Latest Jobs */}
-        <View className="mb-12">
-          <View className="flex-row justify-between items-baseline mb-5">
-            <Text className="font-manrope-extraBold text-[21px] text-ink">
-              Latest Jobs
-            </Text>
-            <Pressable onPress={() => router.push("/(app)/jobs")}>
-              <Text className="font-inter-bold text-[13.5px] text-pink">
-                View all →
-              </Text>
-            </Pressable>
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 20 }}
-          >
-            {LATEST_JOBS.map((job) => (
-              <JobCard key={job.id} job={job} />
-            ))}
-          </ScrollView>
-        </View>
+        {user.role === "FREELANCER" && <LatestJobsPreview />}
       </View>
     </ScrollView>
   );

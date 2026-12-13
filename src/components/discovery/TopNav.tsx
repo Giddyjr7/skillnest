@@ -122,12 +122,16 @@ export function TopNav() {
         {isWide && (
           <View style={styles.navLinks}>
             {WEB_NAV_LINKS.map(({ label, href }) => {
+              const displayLabel =
+                href === "/jobs" && user.role === "FREELANCER"
+                  ? "Find Work"
+                  : label;
               const isActive =
                 pathname === href ||
                 (href === "/jobs" && pathname.startsWith("/jobs"));
               return (
                 <Pressable
-                  key={label}
+                  key={displayLabel}
                   onPress={() => router.push(href as any)}
                   style={styles.navLink}
                 >
@@ -137,7 +141,7 @@ export function TopNav() {
                       isActive && styles.navLinkActive,
                     ]}
                   >
-                    {label}
+                    {displayLabel}
                   </Text>
                   {isActive && <View style={styles.navLinkUnderline} />}
                 </Pressable>
@@ -199,7 +203,11 @@ export function TopNav() {
                   <View style={styles.menuItemIcon}>
                     <AppIcon name={item.icon} size={16} color="#5B6472" />
                   </View>
-                  <Text style={styles.menuItemText}>{item.label}</Text>
+                  <Text style={styles.menuItemText}>
+                    {item.href === "/jobs" && user.role === "FREELANCER"
+                      ? "Find Work"
+                      : item.label}
+                  </Text>
                 </Pressable>
               ))}
 
