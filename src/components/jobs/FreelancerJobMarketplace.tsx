@@ -18,7 +18,7 @@ import type {
 import { CATEGORY_LABELS } from "../../constants/categories";
 import { useUser } from "../../context/UserContext";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 5;
 const MONEY_PATTERN = /^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/;
 const REMOTE_OPTIONS: { value: JobRemotePreference | ""; label: string }[] = [
   { value: "", label: "Any" },
