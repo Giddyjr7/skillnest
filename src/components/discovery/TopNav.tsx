@@ -2,37 +2,14 @@ import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
-  TextInput,
   Pressable,
   Platform,
   StyleSheet,
   useWindowDimensions,
-  Image,
 } from "react-native";
 import { useRouter, usePathname } from "expo-router";
 import { useUser } from "../../context/UserContext";
 import { AppIcon, type AppIconName } from "../AppIcon";
-
-const WEB_NAV_LINKS = [
-  { label: "Discover", href: "/home" },
-  { label: "Talent", href: "/browse" },
-  { label: "My Gigs", href: "/my-gigs" },
-  { label: "My Jobs", href: "/jobs" },
-  { label: "Orders", href: "/orders" },
-  { label: "Messages", href: "/messages" },
-];
-
-const MENU_ITEMS: { label: string; href: string; icon: AppIconName }[] = [
-  { label: "Account Settings", href: "/settings", icon: "settings-outline" },
-  { label: "My Jobs (Client)", href: "/jobs", icon: "clipboard-outline" },
-  {
-    label: "My Gigs (Freelancer)",
-    href: "/my-gigs",
-    icon: "briefcase-outline",
-  },
-  { label: "Post a Job", href: "/jobs/create", icon: "add-circle-outline" },
-  { label: "Create a Gig", href: "/gigs/create", icon: "sparkles-outline" },
-];
 
 const BREAKPOINT = 880;
 
@@ -66,6 +43,47 @@ export function TopNav() {
   const isWide = useBreakpoint();
   const { user } = useUser();
   const [showMenu, setShowMenu] = useState(false);
+  const navLinks =
+    user.role === "CLIENT"
+      ? [
+          { label: "Discover", href: "/home" },
+          { label: "My Jobs", href: "/jobs" },
+          { label: "Orders", href: "/orders" },
+        ]
+      : [
+          { label: "Discover", href: "/home" },
+          { label: "Find Work", href: "/jobs" },
+          { label: "My Proposals", href: "/proposals" },
+          { label: "Orders", href: "/orders" },
+        ];
+  const menuItems: { label: string; href: string; icon: AppIconName }[] = [
+    { label: "Account Settings", href: "/settings", icon: "settings-outline" },
+    ...(user.role === "CLIENT"
+      ? [
+          {
+            label: "My Jobs",
+            href: "/jobs",
+            icon: "clipboard-outline" as AppIconName,
+          },
+          {
+            label: "Post a Job",
+            href: "/jobs/create",
+            icon: "add-circle-outline" as AppIconName,
+          },
+        ]
+      : [
+          {
+            label: "Find Work",
+            href: "/jobs",
+            icon: "briefcase-outline" as AppIconName,
+          },
+          {
+            label: "My Proposals",
+            href: "/proposals",
+            icon: "document-text-outline" as AppIconName,
+          },
+        ]),
+  ];
 
   const navigateTo = (path: string) => {
     setShowMenu(false);
@@ -85,53 +103,36 @@ export function TopNav() {
           maxWidth: 1180,
           width: "100%",
           alignSelf: "center",
-          gap: isWide ? 20 : 10,
+          gap: isWide ? 28 : 10,
         }}
       >
-        {/* Logo */}
-        <Pressable
-          onPress={() => router.push("/home")}
-          className="flex-row items-center shrink-0"
-        >
-          <Image
-            source={require("../../../assets/logo.png")}
-            style={{ width: 110, height: 32, resizeMode: "contain" }}
-          />
+        <Pressable onPress={() => router.push("/home")} style={styles.logo}>
+          <View style={styles.logoMark}>
+            <Text style={styles.logoMarkText}>S</Text>
+          </View>
+          <Text style={styles.logoText}>SkillNest</Text>
         </Pressable>
 
-        {/* Search pill */}
-        <View className="flex-1 items-center">
-          <View
-            style={{ maxWidth: isWide ? 420 : 280, width: "100%" }}
-            className="flex-row items-center gap-2 bg-bg-alt rounded-full py-[8px] px-3.5"
-          >
+        <View style={styles.searchWrap}>
+          <View style={[styles.searchPill, { maxWidth: isWide ? 420 : 280 }]}>
             <AppIcon name="search-outline" size={15} color="#93A0B4" />
-            <TextInput
-              placeholder={
-                isWide ? "Search gigs, talent, or skills…" : "Search…"
-              }
-              className="flex-1 text-[13px] text-gray-muted p-0"
-              style={{ height: 20, outlineStyle: "none" } as any}
-              placeholderTextColor="#93A0B4"
-              editable={false}
-            />
+            <Text style={styles.searchText} numberOfLines={1}>
+              {isWide ? "Search gigs, talent, or skills…" : "Search…"}
+            </Text>
           </View>
         </View>
 
         {/* Nav links — wide screens only (≥880px) */}
         {isWide && (
           <View style={styles.navLinks}>
-            {WEB_NAV_LINKS.map(({ label, href }) => {
-              const displayLabel =
-                href === "/jobs" && user.role === "FREELANCER"
-                  ? "Find Work"
-                  : label;
+            {navLinks.map(({ label, href }) => {
               const isActive =
                 pathname === href ||
-                (href === "/jobs" && pathname.startsWith("/jobs"));
+                (href === "/jobs" && pathname.startsWith("/jobs")) ||
+                (href === "/home" && pathname === "/");
               return (
                 <Pressable
-                  key={displayLabel}
+                  key={href}
                   onPress={() => router.push(href as any)}
                   style={styles.navLink}
                 >
@@ -141,7 +142,7 @@ export function TopNav() {
                       isActive && styles.navLinkActive,
                     ]}
                   >
-                    {displayLabel}
+                    {label}
                   </Text>
                   {isActive && <View style={styles.navLinkUnderline} />}
                 </Pressable>
@@ -160,15 +161,11 @@ export function TopNav() {
             position: "relative",
           }}
         >
-          <Pressable onPress={() => router.push("/saved")}>
-            <AppIcon name="heart-outline" size={20} color="#5B6472" />
-          </Pressable>
           <Pressable
             className="relative"
             onPress={() => router.push("/notifications")}
           >
             <AppIcon name="notifications-outline" size={20} color="#5B6472" />
-            <View className="absolute -top-[3px] -right-[4px] w-[7px] h-[7px] rounded-full bg-pink" />
           </Pressable>
 
           {/* Avatar with Dropdown Toggle */}
@@ -194,7 +191,7 @@ export function TopNav() {
                 )
               </Text>
 
-              {MENU_ITEMS.slice(0, 3).map((item) => (
+              {menuItems.map((item) => (
                 <Pressable
                   key={item.href}
                   style={styles.menuItem}
@@ -204,25 +201,8 @@ export function TopNav() {
                     <AppIcon name={item.icon} size={16} color="#5B6472" />
                   </View>
                   <Text style={styles.menuItemText}>
-                    {item.href === "/jobs" && user.role === "FREELANCER"
-                      ? "Find Work"
-                      : item.label}
+                    {item.label}
                   </Text>
-                </Pressable>
-              ))}
-
-              <View style={styles.menuDivider} />
-
-              {MENU_ITEMS.slice(3).map((item) => (
-                <Pressable
-                  key={item.href}
-                  style={styles.menuItem}
-                  onPress={() => navigateTo(item.href)}
-                >
-                  <View style={styles.menuItemIcon}>
-                    <AppIcon name={item.icon} size={16} color="#5B6472" />
-                  </View>
-                  <Text style={styles.menuItemText}>{item.label}</Text>
                 </Pressable>
               ))}
             </View>
@@ -234,14 +214,22 @@ export function TopNav() {
 }
 
 const styles = StyleSheet.create({
+  logo: { flexDirection: "row", alignItems: "center", gap: 9, flexShrink: 0 },
+  logoMark: { width: 32, height: 32, borderRadius: 9, backgroundColor: "#EC1257", alignItems: "center", justifyContent: "center" },
+  logoMarkText: { color: "#FFFFFF", fontFamily: "Manrope_800ExtraBold", fontSize: 15 },
+  logoText: { color: "#10172A", fontFamily: "Manrope_800ExtraBold", fontSize: 19 },
+  searchWrap: { flex: 1, alignItems: "center", minWidth: 0 },
+  searchPill: { width: "100%", flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#F6F7FB", borderRadius: 100, paddingVertical: 10, paddingHorizontal: 16 },
+  searchText: { color: "#93A0B4", fontFamily: "Inter_400Regular", fontSize: 13.5, flexShrink: 1 },
   navLinks: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: 8,
+    marginLeft: "auto",
     flexShrink: 0,
   },
   navLink: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
     paddingVertical: 6,
     alignItems: "center",
     position: "relative",
@@ -257,8 +245,8 @@ const styles = StyleSheet.create({
   navLinkUnderline: {
     position: "absolute",
     bottom: -1,
-    left: 12,
-    right: 12,
+    left: 8,
+    right: 8,
     height: 2,
     borderRadius: 2,
     backgroundColor: "#EC1257",

@@ -3,8 +3,9 @@ import { View, Text, ScrollView, TextInput, Pressable, StyleSheet, Platform } fr
 import { useRouter } from 'expo-router';
 import { OFFICIAL_CATEGORIES } from '../../../src/constants/categories';
 import { LiveMilestoneBox } from '../../../src/components/buying/LiveMilestoneBox';
-import { useJobs } from '../../../src/context/JobsContext';
-import type { JobItem, JobMilestone } from '../../../src/constants/buyingData';
+import { ApiError, createJob, publishJob, SessionExpiredError } from '../../../src/services/api';
+import type { CreateJobInput } from '../../../src/services/api';
+import { useUser } from '../../../src/context/UserContext';
 
 interface MilestoneRow {
   id: string;
@@ -14,18 +15,21 @@ interface MilestoneRow {
 
 export default function PostJobScreen() {
   const router = useRouter();
-  const { addJob } = useJobs();
+  const { logout } = useUser();
 
   // Form state
   const [jobTitle, setJobTitle] = useState('');
   const [category, setCategory] = useState(OFFICIAL_CATEGORIES[3].label); // Graphic Design
-  const [experienceLevel, setExperienceLevel] = useState('Intermediate');
+  const [experienceLevel, setExperienceLevel] = useState<'ENTRY' | 'INTERMEDIATE' | 'EXPERT'>('INTERMEDIATE');
   const [description, setDescription] = useState('');
   const [timeline, setTimeline] = useState('1–3 months');
   const [locationPref, setLocationPref] = useState('');
   const [skills, setSkills] = useState('');
-  const [remotePreference, setRemotePreference] = useState<JobItem['remotePreference']>('Remote');
+  const [remotePreference, setRemotePreference] = useState<'REMOTE' | 'ON_SITE' | 'EITHER'>('REMOTE');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const [unpublishedDraftId, setUnpublishedDraftId] = useState<string | null>(null);
 
   // Milestones state with default values from HTML mockup
   const [milestones, setMilestones] = useState<MilestoneRow[]>([
@@ -61,15 +65,10 @@ export default function PostJobScreen() {
     const amount = Number(value.replace(/[$,\s]/g, ''));
     return Number.isFinite(amount) ? amount : 0;
   };
+  const normalizedMilestoneAmount = (value: string) => value.replace(/[$,\s]/g, '');
 
   // Calculate live totals
   const milestonesTotal = milestones.reduce((sum, m) => sum + parseMilestoneAmount(m.amount), 0);
-
-  const getJobMilestones = (): JobMilestone[] => milestones.map(item => ({
-    id: item.id,
-    title: item.title.trim(),
-    amount: parseMilestoneAmount(item.amount),
-  }));
 
   const clearFieldError = (field: string) => {
     setFieldErrors(previous => {
@@ -80,47 +79,103 @@ export default function PostJobScreen() {
     });
   };
 
-  const createJob = (status: JobItem['status']) => addJob({
+  const buildInput = (): CreateJobInput => ({
     title: jobTitle.trim(),
     category: category.trim(),
     description: description.trim(),
     experienceLevel,
-    timeline,
-    requiredSkills: skills,
-    locationPreference: locationPref.trim() || 'Anywhere',
+    timeline: timeline.trim(),
+    requiredSkills: [...new Set(skills.split(',').map(skill => skill.trim()).filter(Boolean))],
+    locationPreference: locationPref.trim() || null,
     remotePreference,
-    milestones: getJobMilestones(),
-  }, status);
+    milestones: milestones.map(item => ({
+      title: item.title.trim(),
+      amount: normalizedMilestoneAmount(item.amount),
+    })),
+  });
 
-  const handlePostJob = () => {
+  const validate = () => {
     const errors: Record<string, string> = {};
     if (!jobTitle.trim()) errors.title = 'Enter a job title.';
+    if (!description.trim()) errors.description = 'Enter a job description.';
     if (!OFFICIAL_CATEGORIES.some(item => item.label === category.trim())) {
       errors.category = 'Choose a category from the official list.';
     }
-    const parsedMilestones = getJobMilestones();
-    if (parsedMilestones.some(item => item.amount < 0)) {
-      errors.milestones = "Milestone amounts can't be negative.";
-    } else if (!parsedMilestones.some(item => item.amount > 0)) {
-      errors.milestones = 'Add at least one milestone above $0.';
+    if (!timeline.trim()) errors.timeline = 'Enter a reasonable timeline.';
+    const parsedMilestones = milestones.map(item => ({
+      title: item.title.trim(),
+      amount: parseMilestoneAmount(item.amount),
+    }));
+    if (
+      parsedMilestones.length === 0 ||
+      parsedMilestones.some(item => !item.title || item.amount <= 0)
+    ) {
+      errors.milestones = 'Each milestone needs a title and an amount above $0.';
     }
+    if (milestones.some(item => !/^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(normalizedMilestoneAmount(item.amount)))) {
+      errors.milestones = 'Milestone amounts must be valid decimals with up to two decimal places.';
+    }
+    if (parsedMilestones.length > 50) {
+      errors.milestones = 'A job can have no more than 50 milestones.';
+    }
+    const skillList = skills.split(',').map(skill => skill.trim()).filter(Boolean);
+    if (skillList.length > 30 || skillList.some(skill => skill.length > 80)) {
+      errors.skills = 'Enter no more than 30 skills.';
+    }
+    setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
-      setFieldErrors(errors);
-      return;
+      return false;
     }
-
-    const job = createJob('Active');
-    router.push(`/jobs/${job.id}` as any);
+    return true;
   };
 
-  const handleSaveDraft = () => {
-    if (getJobMilestones().some(item => item.amount < 0)) {
-      setFieldErrors({ milestones: "Milestone amounts can't be negative." });
-      return;
+  const handlePostJob = async () => {
+    if (saving || !validate()) return;
+    setSaving(true);
+    setRequestError(null);
+    let targetDraftId = unpublishedDraftId;
+    try {
+      if (!targetDraftId) {
+        targetDraftId = (await createJob(buildInput())).id;
+        setUnpublishedDraftId(targetDraftId);
+      }
+      if (!targetDraftId) throw new Error('Job draft creation returned no identifier.');
+      const published = await publishJob(targetDraftId);
+      setUnpublishedDraftId(null);
+      router.push(`/jobs/${published.id}` as any);
+    } catch (error) {
+      if (error instanceof SessionExpiredError) {
+        await logout();
+        return;
+      }
+      setRequestError(
+        error instanceof ApiError
+          ? error.message
+          : targetDraftId
+            ? 'The saved draft could not be published. Retry to publish that same draft.'
+            : 'Unable to publish this job.',
+      );
+    } finally {
+      setSaving(false);
     }
+  };
 
-    const job = createJob('Draft');
-    router.push(`/jobs/${job.id}` as any);
+  const handleSaveDraft = async () => {
+    if (saving || !validate()) return;
+    setSaving(true);
+    setRequestError(null);
+    try {
+      const draft = await createJob(buildInput());
+      router.push(`/jobs/${draft.id}` as any);
+    } catch (error) {
+      if (error instanceof SessionExpiredError) {
+        await logout();
+        return;
+      }
+      setRequestError(error instanceof ApiError ? error.message : 'Unable to save this job.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -198,23 +253,33 @@ export default function PostJobScreen() {
 
                 <View style={[styles.field, { flex: 1 }]}>
                   <Text style={styles.label}>Experience Level</Text>
-                  {Platform.OS === 'web' ? (
-                    <select
-                      value={experienceLevel}
-                      onChange={(e) => setExperienceLevel(e.target.value)}
-                      style={styles.webSelect as any}
-                    >
-                      <option value="Entry">Entry</option>
-                      <option value="Intermediate">Intermediate</option>
-                      <option value="Expert">Expert</option>
-                    </select>
-                  ) : (
-                    <TextInput
-                      style={styles.input}
-                      value={experienceLevel}
-                      onChangeText={setExperienceLevel}
-                    />
-                  )}
+                  <View style={styles.preferenceRow}>
+                    {([
+                      ['ENTRY', 'Entry'],
+                      ['INTERMEDIATE', 'Intermediate'],
+                      ['EXPERT', 'Expert'],
+                    ] as const).map(([value, label]) => (
+                      <Pressable
+                        key={value}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: experienceLevel === value }}
+                        onPress={() => setExperienceLevel(value)}
+                        style={[
+                          styles.preferenceOption,
+                          experienceLevel === value && styles.preferenceOptionSelected,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.preferenceOptionText,
+                            experienceLevel === value && styles.preferenceOptionTextSelected,
+                          ]}
+                        >
+                          {label}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
                 </View>
               </View>
 
@@ -224,12 +289,16 @@ export default function PostJobScreen() {
                 <TextInput
                   style={[styles.input, styles.multiline]}
                   value={description}
-                  onChangeText={setDescription}
+                  onChangeText={value => {
+                    setDescription(value);
+                    clearFieldError('description');
+                  }}
                   multiline
                   numberOfLines={4}
                   placeholder="Context, deliverables, and what success looks like."
                   placeholderTextColor="#93A0B4"
                 />
+                {!!fieldErrors.description && <Text style={styles.fieldError}>{fieldErrors.description}</Text>}
               </View>
 
               {/* Timeline & Location */}
@@ -239,7 +308,10 @@ export default function PostJobScreen() {
                   {Platform.OS === 'web' ? (
                     <select
                       value={timeline}
-                      onChange={(e) => setTimeline(e.target.value)}
+                      onChange={(e) => {
+                        setTimeline(e.target.value);
+                        clearFieldError('timeline');
+                      }}
                       style={styles.webSelect as any}
                     >
                       <option value="Less than 1 month">Less than 1 month</option>
@@ -250,9 +322,13 @@ export default function PostJobScreen() {
                     <TextInput
                       style={styles.input}
                       value={timeline}
-                      onChangeText={setTimeline}
+                      onChangeText={value => {
+                        setTimeline(value);
+                        clearFieldError('timeline');
+                      }}
                     />
                   )}
+                  {!!fieldErrors.timeline && <Text style={styles.fieldError}>{fieldErrors.timeline}</Text>}
                 </View>
 
                 <View style={[styles.field, { flex: 1 }]}>
@@ -274,17 +350,27 @@ export default function PostJobScreen() {
                     <Pressable
                       key={option}
                       accessibilityRole="button"
-                      accessibilityState={{ selected: remotePreference === option }}
-                      onPress={() => setRemotePreference(option)}
+                      accessibilityState={{
+                        selected:
+                          remotePreference ===
+                          (option === 'Remote' ? 'REMOTE' : option === 'On-site' ? 'ON_SITE' : 'EITHER'),
+                      }}
+                      onPress={() => setRemotePreference(
+                        option === 'Remote' ? 'REMOTE' : option === 'On-site' ? 'ON_SITE' : 'EITHER'
+                      )}
                       style={[
                         styles.preferenceOption,
-                        remotePreference === option && styles.preferenceOptionSelected,
+                        remotePreference === (
+                          option === 'Remote' ? 'REMOTE' : option === 'On-site' ? 'ON_SITE' : 'EITHER'
+                        ) && styles.preferenceOptionSelected,
                       ]}
                     >
                       <Text
                         style={[
                           styles.preferenceOptionText,
-                          remotePreference === option && styles.preferenceOptionTextSelected,
+                          remotePreference === (
+                            option === 'Remote' ? 'REMOTE' : option === 'On-site' ? 'ON_SITE' : 'EITHER'
+                          ) && styles.preferenceOptionTextSelected,
                         ]}
                       >
                         {option}
@@ -300,11 +386,15 @@ export default function PostJobScreen() {
                 <TextInput
                   style={styles.input}
                   value={skills}
-                  onChangeText={setSkills}
+                  onChangeText={value => {
+                    setSkills(value);
+                    clearFieldError('skills');
+                  }}
                   placeholder="Brand identity, packaging, art direction"
                   placeholderTextColor="#93A0B4"
                 />
               </View>
+              {!!fieldErrors.skills && <Text style={styles.fieldError}>{fieldErrors.skills}</Text>}
 
               <View style={styles.field}>
                 <Text style={styles.label}>Reference files</Text>
@@ -368,21 +458,21 @@ export default function PostJobScreen() {
             
             {/* Tips Card */}
             <View style={styles.tipsCard}>
-              <Text style={styles.tipsTitle}>Before You Post</Text>
+              <Text style={styles.tipsTitle}>Job publishing</Text>
               
               <View style={styles.tipItem}>
                 <Text style={styles.tick}>✓</Text>
-                <Text style={styles.tipText}>Jobs with milestones get 3× more proposals.</Text>
+                <Text style={styles.tipText}>Your job is created as a draft before it is published.</Text>
               </View>
 
               <View style={styles.tipItem}>
                 <Text style={styles.tick}>✓</Text>
-                <Text style={styles.tipText}>Escrow funds are refundable until a milestone is approved.</Text>
+                <Text style={styles.tipText}>Freelancers can submit proposals after the job is open.</Text>
               </View>
 
               <View style={styles.tipItem}>
                 <Text style={styles.tick}>✓</Text>
-                <Text style={styles.tipText}>You can invite specific freelancers after posting.</Text>
+                <Text style={styles.tipText}>Set milestone amounts to match your total project budget.</Text>
               </View>
             </View>
 
@@ -392,7 +482,9 @@ export default function PostJobScreen() {
               milestonesTotal={milestonesTotal}
               onPost={handlePostJob}
               onSaveDraft={handleSaveDraft}
+              disabled={saving}
             />
+            {!!requestError && <Text style={styles.fieldError}>{requestError}</Text>}
 
           </View>
 

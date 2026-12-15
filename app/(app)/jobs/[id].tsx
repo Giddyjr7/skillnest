@@ -1,625 +1,392 @@
-import React, { useState } from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet, Modal, useWindowDimensions } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { formatJobBudget } from '../../../src/constants/buyingData';
-import { useJobs } from '../../../src/context/JobsContext';
-import { useUser } from '../../../src/context/UserContext';
-import { TalentCard } from '../../../src/components/discovery/TalentCard';
-import { getRecommendedTalent } from '../../../src/services/recommendationService';
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import {
+  acceptProposal,
+  closeJob,
+  getJob,
+  listJobProposals,
+  listMyProposals,
+  publishJob,
+  rejectProposal,
+  SessionExpiredError,
+  submitProposal,
+  withdrawProposal,
+} from "../../../src/services/api";
+import type { BackendJob, BackendProposal } from "../../../src/services/apiTypes";
+import { ApiError } from "../../../src/services/api";
+import { useUser } from "../../../src/context/UserContext";
 
-interface ConfirmModalState {
-  proposalId: string;
-  freelancerName: string;
-  action: 'accept' | 'decline';
+function money(value: string): string {
+  const amount = Number(value);
+  return Number.isFinite(amount)
+    ? new Intl.NumberFormat(undefined, {
+        style: "currency",
+        currency: "USD",
+        maximumFractionDigits: 2,
+      }).format(amount)
+    : `$${value}`;
 }
 
-export default function JobProposalsScreen() {
+function titleCase(value: string): string {
+  return value.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (letter) =>
+    letter.toUpperCase(),
+  );
+}
+
+function errorMessage(error: unknown): string {
+  if (error instanceof ApiError) return error.message;
+  return error instanceof Error ? error.message : "The request could not be completed.";
+}
+
+export default function JobDetailsScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { width } = useWindowDimensions();
-  const { getJob } = useJobs();
-  const { user } = useUser();
+  const { user, logout } = useUser();
+  const [job, setJob] = useState<BackendJob | null>(null);
+  const [proposals, setProposals] = useState<BackendProposal[]>([]);
+  const [myProposal, setMyProposal] = useState<BackendProposal | null>(null);
+  const [proposalTotal, setProposalTotal] = useState(0);
+  const [proposalPage, setProposalPage] = useState(1);
+  const [proposalPages, setProposalPages] = useState(0);
+  const [coverLetter, setCoverLetter] = useState("");
+  const [bidAmount, setBidAmount] = useState("");
+  const [deliveryDays, setDeliveryDays] = useState("14");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
 
-  // Map of proposalId -> 'accepted' | 'declined'
-  const [statuses, setStatuses] = useState<Record<string, 'accepted' | 'declined'>>({});
-  const [confirmModal, setConfirmModal] = useState<ConfirmModalState | null>(null);
-  const [invitedTalent, setInvitedTalent] = useState<Record<string, boolean>>({});
+  const load = useCallback(async () => {
+    if (!id) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const loadedJob = await getJob(id);
+      setJob(loadedJob);
+      if (user.role === "CLIENT") {
+        const response = await listJobProposals(id, { page: proposalPage, pageSize: 20 });
+        setProposals(response.items);
+        setProposalTotal(response.pagination.totalItems);
+        setProposalPages(response.pagination.totalPages);
+      } else {
+        const firstPage = await listMyProposals({ page: 1, pageSize: 100 });
+        let ownProposal = firstPage.items.find((proposal) => proposal.jobId === id) ?? null;
+        for (
+          let currentPage = 2;
+          !ownProposal && currentPage <= firstPage.pagination.totalPages;
+          currentPage += 1
+        ) {
+          const response = await listMyProposals({ page: currentPage, pageSize: 100 });
+          ownProposal = response.items.find((proposal) => proposal.jobId === id) ?? null;
+        }
+        setMyProposal(ownProposal);
+      }
+    } catch (requestError) {
+      if (requestError instanceof SessionExpiredError) {
+        await logout();
+        return;
+      }
+      setError(errorMessage(requestError));
+    } finally {
+      setLoading(false);
+    }
+  }, [id, logout, proposalPage, user.role]);
 
-  const job = getJob(typeof id === 'string' ? id : '');
-  if (!job) {
+  useEffect(() => {
+    void load();
+  }, [load, retryKey]);
+
+  const runAction = async (action: () => Promise<unknown>) => {
+    setSaving(true);
+    setError(null);
+    try {
+      await action();
+      await load();
+    } catch (requestError) {
+      if (requestError instanceof SessionExpiredError) {
+        await logout();
+        return;
+      }
+      setError(errorMessage(requestError));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSubmitProposal = () => {
+    const parsedAmount = Number(bidAmount);
+    const parsedDays = Number(deliveryDays);
+    if (coverLetter.trim().length < 20) {
+      setError("Your proposal must contain at least 20 characters.");
+      return;
+    }
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setError("Enter a valid bid amount greater than zero.");
+      return;
+    }
+    if (!Number.isInteger(parsedDays) || parsedDays < 1 || parsedDays > 3650) {
+      setError("Delivery time must be between 1 and 3650 days.");
+      return;
+    }
+    void runAction(() =>
+      submitProposal(id, {
+        coverLetter: coverLetter.trim(),
+        bidAmount: parsedAmount.toFixed(2),
+        estimatedDeliveryDays: parsedDays,
+      }),
+    );
+  };
+
+  if (loading) {
     return (
-      <View className="flex-1 items-center justify-center bg-bg-alt">
-        <Text style={styles.jobTitle}>Job not found</Text>
-        <Pressable onPress={() => router.replace('/jobs')} style={styles.miniBtn}>
-          <Text style={styles.miniBtnText}>Back to My Jobs</Text>
+      <View style={styles.center}>
+        <ActivityIndicator color="#EC1257" />
+        <Text style={styles.muted}>Loading job details…</Text>
+      </View>
+    );
+  }
+
+  if (error && !job) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.heading}>Could not load this job</Text>
+        <Text style={styles.muted}>{error}</Text>
+        <Pressable style={styles.primaryButton} onPress={() => setRetryKey((key) => key + 1)}>
+          <Text style={styles.primaryButtonText}>Retry</Text>
+        </Pressable>
+        <Pressable onPress={() => router.replace("/jobs")}>
+          <Text style={styles.link}>Back to jobs</Text>
         </Pressable>
       </View>
     );
   }
 
-  const recommendations = job.status === 'Active'
-    ? getRecommendedTalent(job, user.name)
-    : [];
-  const isWide = width >= 880;
-
-  const getStatusStyle = (status: string) => {
-    switch (status) {
-      case 'Active':
-        return { bg: '#DCFCE7', text: '#166534' };
-      case 'In Progress':
-        return { bg: '#FDE8EF', text: '#C10E48' };
-      case 'Draft':
-        return { bg: '#FEF3C7', text: '#92400E' };
-      default:
-        return { bg: '#F6F7FB', text: '#5B6472' };
-    }
-  };
-
-  const statusStyle = getStatusStyle(job.status);
-
-  const handleConfirmAction = () => {
-    if (!confirmModal) return;
-    const { proposalId, action, freelancerName } = confirmModal;
-    setStatuses(prev => ({
-      ...prev,
-      [proposalId]: action === 'accept' ? 'accepted' : 'declined',
-    }));
-    setConfirmModal(null);
-
-    if (action === 'accept') {
-      router.push(
-        `/orders/checkout?orderId=SN-4823&title=${encodeURIComponent(job.title)}&price=2900&sellerName=${encodeURIComponent(freelancerName)}` as any
-      );
-    }
-  };
+  if (!job) return null;
+  const isClient = user.role === "CLIENT";
 
   return (
-    <ScrollView className="flex-1 bg-bg-alt" contentContainerStyle={{ paddingBottom: 64 }}>
-      <View className="px-6 py-9 max-w-[1180px] w-full self-center">
-        
-        {/* Breadcrumb */}
-        <Pressable onPress={() => router.push('/jobs')} style={styles.crumbBtn}>
-          <Text style={styles.crumbText}>
-            My Jobs / <Text style={styles.crumbSpan}>{job.metaCode}</Text>
-          </Text>
-        </Pressable>
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.content}
+    >
+      <Pressable onPress={() => router.push("/jobs")} style={styles.backButton}>
+        <Text style={styles.link}>{isClient ? "← My Jobs" : "← Find Work"}</Text>
+      </Pressable>
 
-        {/* Job Card Overview */}
-        <View style={styles.propJobCard}>
-          <View style={styles.jobInfoLeft}>
-            <Text style={styles.jobTitle}>{job.title}</Text>
-            <Text style={styles.jobDesc}>{job.description}</Text>
+      <View style={styles.jobCard}>
+        <View style={styles.headerRow}>
+          <View style={styles.jobHeading}>
+            <Text style={styles.category}>{job.category} · {titleCase(job.experienceLevel)}</Text>
+            <Text style={styles.heading}>{job.title}</Text>
           </View>
-
-          <View style={styles.jobInfoRight}>
-            <View style={[styles.statusPill, { backgroundColor: statusStyle.bg }]}>
-              <Text style={[styles.statusPillText, { color: statusStyle.text }]}>
-                {job.status}
-              </Text>
-            </View>
-            <Text style={styles.jobBudget}>{formatJobBudget(job.budget)}</Text>
-          </View>
+          <Text style={styles.budget}>{money(job.budget)}</Text>
         </View>
-
-        {job.status === 'Active' && (
-          <View style={styles.recommendationsSection}>
-            <Text style={styles.recommendationsTitle}>Recommended Talent</Text>
-            <Text style={styles.recommendationsSubtitle}>
-              A few people whose skills fit this job.
-            </Text>
-            {recommendations.length > 0 ? (
-              isWide ? (
-                <View style={styles.recommendationsGrid}>
-                  {recommendations.map(({ talent, reason }) => (
-                    <View key={talent.id} style={styles.recommendationGridItem}>
-                      <TalentCard
-                        talent={talent}
-                        recommendationReason={reason}
-                        invited={!!invitedTalent[talent.id]}
-                        onInvite={() => setInvitedTalent(previous => ({ ...previous, [talent.id]: true }))}
-                      />
-                    </View>
-                  ))}
-                </View>
-              ) : (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.recommendationsRow}
-                >
-                  {recommendations.map(({ talent, reason }) => (
-                    <View key={talent.id} style={styles.recommendationRowItem}>
-                      <TalentCard
-                        talent={talent}
-                        recommendationReason={reason}
-                        invited={!!invitedTalent[talent.id]}
-                        onInvite={() => setInvitedTalent(previous => ({ ...previous, [talent.id]: true }))}
-                      />
-                    </View>
-                  ))}
-                </ScrollView>
-              )
-            ) : (
-              <View style={styles.noRecommendations}>
-                <Text style={styles.emptyStateText}>
-                  No matching talent yet — your job is live and freelancers can still apply.
-                </Text>
-              </View>
-            )}
-          </View>
-        )}
-
-        {/* Count Label */}
-        <Text style={styles.propCount}>
-          {job.proposalsCount} freelancer{job.proposalsCount === 1 ? '' : 's'} applied to this job
-        </Text>
-
-        {/* Proposals List */}
-        {job.proposals.map((prop) => {
-          const terminalStatus = statuses[prop.id];
-
-          return (
-            <View key={prop.id} style={styles.proposalCard}>
-              
-              {/* Avatar */}
-              <View style={styles.pAvatar}>
-                <Text style={styles.pAvatarText}>{prop.freelancerAvatar}</Text>
-              </View>
-
-              {/* Body */}
-              <View style={styles.pBody}>
-                <View style={styles.pNameRow}>
-                  <Text style={styles.pName}>{prop.freelancerName}</Text>
-                  {prop.freelancerVerified && (
-                    <Text style={styles.verifiedBadge}>✓ Verified</Text>
-                  )}
-                </View>
-
-                <Text style={styles.pRole}>
-                  {prop.freelancerRole} · ★ {prop.freelancerRating} ({prop.freelancerReviewsCount})
-                </Text>
-
-                <Text style={styles.pPitch}>{prop.pitch}</Text>
-
-                <View style={styles.pActions}>
-                  <Pressable
-                    style={styles.miniBtn}
-                    onPress={() => router.push(`/talent/${prop.freelancerId}` as any)}
-                  >
-                    <Text style={styles.miniBtnText}>View Profile</Text>
-                  </Pressable>
-
-                  {terminalStatus === 'accepted' ? (
-                    <View style={styles.terminalAcceptedPill}>
-                      <Text style={styles.terminalAcceptedText}>✓ Proposal Accepted</Text>
-                    </View>
-                  ) : terminalStatus === 'declined' ? (
-                    <View style={styles.terminalDeclinedPill}>
-                      <Text style={styles.terminalDeclinedText}>Declined</Text>
-                    </View>
-                  ) : (
-                    <>
-                      <Pressable
-                        style={styles.miniBtnDecline}
-                        onPress={() =>
-                          setConfirmModal({
-                            proposalId: prop.id,
-                            freelancerName: prop.freelancerName,
-                            action: 'decline',
-                          })
-                        }
-                      >
-                        <Text style={styles.miniBtnDeclineText}>Decline</Text>
-                      </Pressable>
-
-                      <Pressable
-                        style={styles.miniBtnPink}
-                        onPress={() =>
-                          setConfirmModal({
-                            proposalId: prop.id,
-                            freelancerName: prop.freelancerName,
-                            action: 'accept',
-                          })
-                        }
-                      >
-                        <Text style={styles.miniBtnPinkText}>Accept Proposal</Text>
-                      </Pressable>
-                    </>
-                  )}
-                </View>
-              </View>
-
-              {/* Right Side Bid info */}
-              <View style={styles.pRight}>
-                <Text style={styles.pBid}>{prop.bid}</Text>
-                <Text style={styles.pDelivery}>{prop.delivery}</Text>
-              </View>
-
-            </View>
-          );
-        })}
-
-        {/* Pagination / Empty State Note */}
-        <View style={styles.emptyState}>
-          <Text style={styles.emptyStateText}>
-            {job.proposals.length === 0
-              ? job.status === 'Active'
-                ? 'No proposals yet. Your job is live and freelancers can still apply.'
-                : 'No proposals received yet.'
-              : job.showingText || 'End of proposals.'}
-          </Text>
+        <Text style={styles.description}>{job.description}</Text>
+        <View style={styles.metaRow}>
+          <Text style={styles.meta}>{titleCase(job.remotePreference)}</Text>
+          {job.locationPreference && <Text style={styles.meta}>{job.locationPreference}</Text>}
+          <Text style={styles.meta}>{job.timeline}</Text>
         </View>
-
-        {/* Confirmation Modal */}
-        {confirmModal && (
-          <Modal transparent animationType="fade" visible={!!confirmModal}>
-            <View style={styles.modalOverlay}>
-              <View style={styles.modalCard}>
-                <Text style={styles.modalTitle}>
-                  {confirmModal.action === 'accept' ? 'Accept Proposal?' : 'Decline Proposal?'}
-                </Text>
-
-                <Text style={styles.modalMessage}>
-                  {confirmModal.action === 'accept'
-                    ? `Accept ${confirmModal.freelancerName}'s proposal? This can't be undone.`
-                    : `Decline ${confirmModal.freelancerName}'s proposal? This can't be undone.`}
-                </Text>
-
-                <View style={styles.modalActions}>
-                  <Pressable
-                    style={styles.modalCancelBtn}
-                    onPress={() => setConfirmModal(null)}
-                  >
-                    <Text style={styles.modalCancelText}>Cancel</Text>
-                  </Pressable>
-
-                  <Pressable
-                    style={[
-                      styles.modalConfirmBtn,
-                      confirmModal.action === 'decline' && styles.modalDeclineConfirmBtn,
-                    ]}
-                    onPress={handleConfirmAction}
-                  >
-                    <Text style={styles.modalConfirmText}>
-                      {confirmModal.action === 'accept' ? 'Confirm Accept' : 'Confirm Decline'}
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
-            </View>
-          </Modal>
-        )}
-
+        <View style={styles.skillsRow}>
+          {job.requiredSkills.map((skill) => (
+            <Text key={skill} style={styles.skill}>{skill}</Text>
+          ))}
+        </View>
+        <Text style={styles.meta}>Status: {titleCase(job.status)}</Text>
       </View>
+
+      {error && <Text style={styles.error}>{error}</Text>}
+
+      {isClient ? (
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Proposals ({proposalTotal})</Text>
+            <View style={styles.headerActions}>
+              {job.status === "DRAFT" && (
+                <Pressable
+                  disabled={saving}
+                  style={styles.secondaryButton}
+                  onPress={() => void runAction(async () => {
+                    await publishJob(job.id);
+                  })}
+                >
+                  <Text style={styles.secondaryButtonText}>Publish job</Text>
+                </Pressable>
+              )}
+              {job.status === "OPEN" && (
+                <Pressable
+                  disabled={saving}
+                  style={styles.secondaryButton}
+                  onPress={() => void runAction(async () => {
+                    await closeJob(job.id);
+                  })}
+                >
+                  <Text style={styles.secondaryButtonText}>Close job</Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
+          {proposals.length === 0 ? (
+            <Text style={styles.muted}>No proposals have been submitted yet.</Text>
+          ) : proposals.map((proposal) => (
+            <View key={proposal.id} style={styles.proposalCard}>
+              <View style={styles.headerRow}>
+                <Text style={styles.proposalName}>
+                  {proposal.freelancer?.freelancerProfile?.displayName || "Freelancer"}
+                </Text>
+                <Text style={styles.budget}>{money(proposal.bidAmount)}</Text>
+              </View>
+              <Text style={styles.description}>{proposal.coverLetter}</Text>
+              <Text style={styles.meta}>
+                {proposal.estimatedDeliveryDays} day delivery · {titleCase(proposal.status)}
+              </Text>
+              {proposal.status === "PENDING" && job.status === "OPEN" && (
+                <View style={styles.actions}>
+                  <Pressable
+                    disabled={saving}
+                    style={styles.secondaryButton}
+                    onPress={() => void runAction(() => rejectProposal(proposal.id))}
+                  >
+                    <Text style={styles.secondaryButtonText}>Reject</Text>
+                  </Pressable>
+                  <Pressable
+                    disabled={saving}
+                    style={styles.primaryButton}
+                    onPress={() => void runAction(async () => {
+                      const result = await acceptProposal(proposal.id);
+                      router.push(`/orders/${result.order.id}` as any);
+                    })}
+                  >
+                    <Text style={styles.primaryButtonText}>Accept proposal</Text>
+                  </Pressable>
+                </View>
+              )}
+            </View>
+          ))}
+          {proposalPages > 1 && (
+            <View style={styles.pagination}>
+              <Pressable
+                disabled={proposalPage <= 1 || saving}
+                onPress={() => setProposalPage((page) => page - 1)}
+              >
+                <Text style={styles.link}>Previous</Text>
+              </Pressable>
+              <Text style={styles.meta}>Page {proposalPage} of {proposalPages}</Text>
+              <Pressable
+                disabled={proposalPage >= proposalPages || saving}
+                onPress={() => setProposalPage((page) => page + 1)}
+              >
+                <Text style={styles.link}>Next</Text>
+              </Pressable>
+            </View>
+          )}
+        </View>
+      ) : (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Submit a proposal</Text>
+          {myProposal ? (
+            <View style={styles.proposalCard}>
+              <Text style={styles.proposalName}>Your proposal · {titleCase(myProposal.status)}</Text>
+              <Text style={styles.description}>{myProposal.coverLetter}</Text>
+              <Text style={styles.meta}>
+                {money(myProposal.bidAmount)} · {myProposal.estimatedDeliveryDays} days
+              </Text>
+              {myProposal.status === "PENDING" && (
+                <Pressable
+                  disabled={saving}
+                  style={styles.secondaryButton}
+                  onPress={() => void runAction(() => withdrawProposal(myProposal.id))}
+                >
+                  <Text style={styles.secondaryButtonText}>Withdraw proposal</Text>
+                </Pressable>
+              )}
+            </View>
+          ) : job.status !== "OPEN" ? (
+            <Text style={styles.muted}>This job is not accepting proposals.</Text>
+          ) : (
+            <>
+              <TextInput
+                value={coverLetter}
+                onChangeText={setCoverLetter}
+                placeholder="Explain how you would deliver this work (at least 20 characters)."
+                multiline
+                style={[styles.input, styles.multiline]}
+              />
+              <View style={styles.formRow}>
+                <TextInput
+                  value={bidAmount}
+                  onChangeText={setBidAmount}
+                  placeholder="Your bid"
+                  keyboardType="decimal-pad"
+                  style={[styles.input, styles.formInput]}
+                />
+                <TextInput
+                  value={deliveryDays}
+                  onChangeText={setDeliveryDays}
+                  placeholder="Delivery days"
+                  keyboardType="number-pad"
+                  style={[styles.input, styles.formInput]}
+                />
+              </View>
+              <Pressable
+                disabled={saving}
+                style={styles.primaryButton}
+                onPress={handleSubmitProposal}
+              >
+                <Text style={styles.primaryButtonText}>
+                  {saving ? "Submitting…" : "Submit proposal"}
+                </Text>
+              </Pressable>
+            </>
+          )}
+        </View>
+      )}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  crumbBtn: {
-    marginBottom: 14,
-    alignSelf: 'flex-start',
-  },
-  recommendationsSection: {
-    marginBottom: 28,
-  },
-  recommendationsTitle: {
-    color: '#10172A',
-    fontSize: 20,
-    fontFamily: 'Manrope_800ExtraBold',
-    marginBottom: 5,
-  },
-  recommendationsSubtitle: {
-    color: '#5B6472',
-    fontSize: 13,
-    fontFamily: 'Inter_400Regular',
-    marginBottom: 16,
-  },
-  recommendationsRow: {
-    gap: 14,
-    paddingBottom: 4,
-  },
-  recommendationRowItem: {
-    width: 300,
-  },
-  recommendationsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 14,
-  },
-  recommendationGridItem: {
-    width: '32%',
-  },
-  noRecommendations: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E7E9F1',
-    borderRadius: 14,
-    padding: 22,
-  },
-  crumbText: {
-    fontSize: 13,
-    color: '#93A0B4',
-    fontFamily: 'Inter_500Medium',
-  },
-  crumbSpan: {
-    color: '#EC1257',
-    fontFamily: 'Inter_600SemiBold',
-  },
-  propJobCard: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E7E9F1',
-    borderRadius: 14,
-    padding: 24,
-    marginBottom: 28,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    flexWrap: 'wrap',
-    gap: 16,
-  },
-  jobInfoLeft: {
-    flex: 1,
-    minWidth: 280,
-  },
-  jobInfoRight: {
-    alignItems: 'flex-end',
-    flexShrink: 0,
-  },
-  jobTitle: {
-    fontSize: 20,
-    fontFamily: 'Manrope_800ExtraBold',
-    color: '#10172A',
-    marginBottom: 8,
-  },
-  jobDesc: {
-    fontSize: 13.5,
-    color: '#5B6472',
-    fontFamily: 'Inter_400Regular',
-    maxWidth: 600,
-    lineHeight: 20,
-  },
-  statusPill: {
-    paddingHorizontal: 11,
-    paddingVertical: 4,
-    borderRadius: 100,
-    marginBottom: 8,
-  },
-  statusPillText: {
-    fontSize: 11.5,
-    fontFamily: 'Inter_700Bold',
-  },
-  jobBudget: {
-    fontFamily: 'Manrope_800ExtraBold',
-    fontSize: 18,
-    color: '#10172A',
-  },
-  propCount: {
-    fontSize: 14,
-    fontFamily: 'Inter_700Bold',
-    color: '#10172A',
-    marginBottom: 18,
-  },
-  proposalCard: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E7E9F1',
-    borderRadius: 14,
-    padding: 20,
-    marginBottom: 14,
-    flexDirection: 'row',
-    gap: 16,
-    flexWrap: 'wrap',
-  },
-  pAvatar: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: '#0B1220',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pAvatarText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontFamily: 'Inter_700Bold',
-  },
-  pBody: {
-    flex: 1,
-    minWidth: 260,
-  },
-  pNameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 2,
-  },
-  pName: {
-    fontSize: 15,
-    fontFamily: 'Manrope_700Bold',
-    color: '#10172A',
-  },
-  verifiedBadge: {
-    color: '#EC1257',
-    fontSize: 12,
-    fontFamily: 'Inter_600SemiBold',
-  },
-  pRole: {
-    fontSize: 12.5,
-    color: '#5B6472',
-    fontFamily: 'Inter_400Regular',
-    marginBottom: 10,
-  },
-  pPitch: {
-    fontSize: 13.5,
-    color: '#5B6472',
-    fontFamily: 'Inter_400Regular',
-    marginBottom: 14,
-    lineHeight: 20,
-  },
-  pActions: {
-    flexDirection: 'row',
-    gap: 10,
-    alignItems: 'center',
-    flexWrap: 'wrap',
-  },
-  miniBtn: {
-    borderWidth: 1.5,
-    borderColor: '#E7E9F1',
-    backgroundColor: '#FFFFFF',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-  },
-  miniBtnText: {
-    fontSize: 12.5,
-    fontFamily: 'Inter_700Bold',
-    color: '#10172A',
-  },
-  miniBtnDecline: {
-    borderWidth: 1.5,
-    borderColor: '#E7E9F1',
-    backgroundColor: '#FFFFFF',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-  },
-  miniBtnDeclineText: {
-    fontSize: 12.5,
-    fontFamily: 'Inter_700Bold',
-    color: '#5B6472',
-  },
-  miniBtnPink: {
-    backgroundColor: '#EC1257',
-    borderWidth: 1.5,
-    borderColor: '#EC1257',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-  },
-  miniBtnPinkText: {
-    fontSize: 12.5,
-    fontFamily: 'Inter_700Bold',
-    color: '#FFFFFF',
-  },
-  terminalAcceptedPill: {
-    backgroundColor: '#DCFCE7',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-  },
-  terminalAcceptedText: {
-    fontSize: 12.5,
-    fontFamily: 'Inter_700Bold',
-    color: '#166534',
-  },
-  terminalDeclinedPill: {
-    backgroundColor: '#F6F7FB',
-    borderWidth: 1,
-    borderColor: '#E7E9F1',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-  },
-  terminalDeclinedText: {
-    fontSize: 12.5,
-    fontFamily: 'Inter_700Bold',
-    color: '#5B6472',
-  },
-  pRight: {
-    alignItems: 'flex-end',
-    flexShrink: 0,
-  },
-  pBid: {
-    fontFamily: 'Manrope_800ExtraBold',
-    fontSize: 18,
-    color: '#10172A',
-    marginBottom: 4,
-  },
-  pDelivery: {
-    fontSize: 12,
-    color: '#93A0B4',
-    fontFamily: 'Inter_400Regular',
-  },
-  emptyState: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#E7E9F1',
-    borderRadius: 14,
-    padding: 30,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 10,
-  },
-  emptyStateText: {
-    color: '#5B6472',
-    fontSize: 14,
-    fontFamily: 'Inter_400Regular',
-    textAlign: 'center',
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(11, 18, 32, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  modalCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 24,
-    maxWidth: 420,
-    width: '100%',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
-    elevation: 10,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontFamily: 'Manrope_800ExtraBold',
-    color: '#10172A',
-    marginBottom: 8,
-  },
-  modalMessage: {
-    fontSize: 14,
-    fontFamily: 'Inter_400Regular',
-    color: '#5B6472',
-    lineHeight: 20,
-    marginBottom: 24,
-  },
-  modalActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 12,
-  },
-  modalCancelBtn: {
-    borderWidth: 1.5,
-    borderColor: '#E7E9F1',
-    paddingVertical: 10,
-    paddingHorizontal: 18,
-    borderRadius: 10,
-  },
-  modalCancelText: {
-    fontSize: 13.5,
-    fontFamily: 'Inter_700Bold',
-    color: '#10172A',
-  },
-  modalConfirmBtn: {
-    backgroundColor: '#EC1257',
-    paddingVertical: 10,
-    paddingHorizontal: 18,
-    borderRadius: 10,
-  },
-  modalDeclineConfirmBtn: {
-    backgroundColor: '#5B6472',
-  },
-  modalConfirmText: {
-    fontSize: 13.5,
-    fontFamily: 'Inter_700Bold',
-    color: '#FFFFFF',
-  },
+  screen: { flex: 1, backgroundColor: "#F6F7FB" },
+  content: { padding: 24, paddingBottom: 64, maxWidth: 1180, width: "100%", alignSelf: "center" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14, padding: 24 },
+  backButton: { alignSelf: "flex-start", marginBottom: 16 },
+  jobCard: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E7E9F1", borderRadius: 14, padding: 22, marginBottom: 22 },
+  headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" },
+  jobHeading: { flex: 1, minWidth: 240 },
+  category: { color: "#EC1257", fontSize: 12, fontFamily: "Inter_700Bold", marginBottom: 6 },
+  heading: { color: "#10172A", fontSize: 22, fontFamily: "Manrope_800ExtraBold" },
+  budget: { color: "#10172A", fontSize: 18, fontFamily: "Manrope_800ExtraBold" },
+  description: { color: "#5B6472", fontSize: 14, lineHeight: 21, marginTop: 14 },
+  metaRow: { flexDirection: "row", flexWrap: "wrap", gap: 14, marginTop: 14 },
+  meta: { color: "#5B6472", fontSize: 12.5, fontFamily: "Inter_500Medium", marginTop: 10 },
+  skillsRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 12 },
+  skill: { backgroundColor: "#F6F7FB", color: "#10172A", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16, fontSize: 12 },
+  section: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E7E9F1", borderRadius: 14, padding: 22, marginBottom: 18, gap: 12 },
+  sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" },
+  sectionTitle: { color: "#10172A", fontSize: 18, fontFamily: "Manrope_700Bold" },
+  headerActions: { flexDirection: "row", gap: 8 },
+  proposalCard: { borderWidth: 1, borderColor: "#E7E9F1", borderRadius: 12, padding: 16, marginTop: 10 },
+  proposalName: { color: "#10172A", fontFamily: "Manrope_700Bold", fontSize: 15 },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 14 },
+  primaryButton: { backgroundColor: "#EC1257", paddingHorizontal: 18, paddingVertical: 11, borderRadius: 9, alignSelf: "flex-start", marginTop: 14 },
+  primaryButtonText: { color: "#FFFFFF", fontFamily: "Inter_700Bold", fontSize: 13 },
+  secondaryButton: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E7E9F1", paddingHorizontal: 16, paddingVertical: 10, borderRadius: 9, alignSelf: "flex-start", marginTop: 12 },
+  secondaryButtonText: { color: "#10172A", fontFamily: "Inter_600SemiBold", fontSize: 13 },
+  input: { borderWidth: 1, borderColor: "#E7E9F1", borderRadius: 9, paddingHorizontal: 12, paddingVertical: 11, color: "#10172A", backgroundColor: "#FFFFFF", fontSize: 14 },
+  multiline: { minHeight: 130, textAlignVertical: "top" },
+  formRow: { flexDirection: "row", gap: 10, flexWrap: "wrap" },
+  formInput: { flex: 1, minWidth: 150 },
+  pagination: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 22, marginTop: 16 },
+  muted: { color: "#5B6472", fontSize: 14, textAlign: "center" },
+  error: { color: "#B42318", fontSize: 13, marginBottom: 12 },
+  link: { color: "#EC1257", fontFamily: "Inter_700Bold" },
 });

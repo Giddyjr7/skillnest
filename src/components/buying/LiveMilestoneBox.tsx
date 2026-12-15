@@ -6,6 +6,7 @@ interface LiveMilestoneBoxProps {
   milestonesTotal: number;
   onPost?: () => void;
   onSaveDraft?: () => void;
+  disabled?: boolean;
 }
 
 export function LiveMilestoneBox({
@@ -13,12 +14,10 @@ export function LiveMilestoneBox({
   milestonesTotal,
   onPost,
   onSaveDraft,
+  disabled = false,
 }: LiveMilestoneBoxProps) {
-  const fee = Math.round(milestonesTotal * 0.05);
-  const escrowTotal = milestonesTotal + fee;
-
   const formatCurrency = (val: number) => {
-    return '$' + val.toLocaleString('en-US');
+    return '$' + val.toLocaleString('en-US', { maximumFractionDigits: 2 });
   };
 
   return (
@@ -30,21 +29,16 @@ export function LiveMilestoneBox({
         <Text style={styles.rowValue}>{formatCurrency(milestonesTotal)}</Text>
       </View>
 
-      <View style={styles.row}>
-        <Text style={styles.rowLabel}>NavoNext fee (5%)</Text>
-        <Text style={styles.rowValue}>{formatCurrency(fee)}</Text>
-      </View>
-
       <View style={styles.totalRow}>
-        <Text style={styles.totalLabel}>Held in escrow</Text>
-        <Text style={styles.totalAmount}>{formatCurrency(escrowTotal)}</Text>
+        <Text style={styles.totalLabel}>Total job budget</Text>
+        <Text style={styles.totalAmount}>{formatCurrency(milestonesTotal)}</Text>
       </View>
 
-      <Pressable style={styles.postBtn} onPress={onPost}>
-        <Text style={styles.postBtnText}>Post &amp; Invite Bids</Text>
+      <Pressable style={styles.postBtn} onPress={onPost} disabled={disabled}>
+        <Text style={styles.postBtnText}>{disabled ? 'Saving…' : 'Publish Job'}</Text>
       </Pressable>
 
-      <Pressable style={styles.draftBtn} onPress={onSaveDraft}>
+      <Pressable style={styles.draftBtn} onPress={onSaveDraft} disabled={disabled}>
         <Text style={styles.draftBtnText}>Save as draft</Text>
       </Pressable>
     </View>

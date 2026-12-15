@@ -23,6 +23,7 @@ export type AuthStatus =
   "loading" | "authenticated" | "unauthenticated" | "error";
 
 export interface UserProfile {
+  id: string;
   name: string;
   email: string;
   phone: string;
@@ -72,6 +73,7 @@ interface UserContextType {
 }
 
 const EMPTY_USER: UserProfile = {
+  id: "",
   name: "",
   email: "",
   phone: "",
@@ -130,6 +132,7 @@ function applyCurrentUser(
 ): UserProfile {
   return {
     ...previous,
+    id: currentUser.id,
     name: nameFromCurrentUser(currentUser),
     email: currentUser.email,
     role: currentUser.role,

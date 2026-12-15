@@ -3,14 +3,27 @@ import * as SecureStore from "expo-secure-store";
 import type {
   BrowseJobsQuery,
   BrowseJobsResponse,
+  BackendJob,
+  BackendNotification,
+  BackendOrder,
+  BackendProposal,
   CurrentUserResponse,
   GoogleLoginRequest,
   GoogleLoginResponse,
   GoogleNonceResponse,
+  JobStatus,
+  OrderStatus,
+  Paginated,
+  ProposalStatus,
+  BackendReview,
+  BackendReputation,
   RefreshSessionResponse,
   SessionSummary,
 } from "./apiTypes";
 
+// Temporary web-only storage: XSS can steal these tokens. Production should evaluate
+// HttpOnly cookies with CSRF protections.
+const WEB_REFRESH_SESSION_KEY = "skillnest.refreshSession";
 const REFRESH_TOKEN_KEY = "skillnest.refreshToken";
 const REFRESH_EXPIRY_KEY = "skillnest.refreshExpiresAt";
 const REQUEST_TIMEOUT_MS = 15000;
@@ -49,6 +62,77 @@ let webRefreshToken: string | null = null;
 let webRefreshExpiry: string | null = null;
 let accessRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 
+function getWebSessionStorage(): Storage | null {
+  try {
+    return typeof window === "undefined" ? null : window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+function clearWebRefreshSession(storage: Storage): void {
+  try {
+    storage.removeItem(WEB_REFRESH_SESSION_KEY);
+  } catch {
+    // Storage can be unavailable in restricted browser contexts.
+  }
+}
+
+async function getRefreshCredentials(): Promise<{
+  refreshToken: string | null;
+  refreshExpiresAt: string | null;
+}> {
+  if (Platform.OS === "web") {
+    const memoryCredentials = {
+      refreshToken: webRefreshToken,
+      refreshExpiresAt: webRefreshExpiry,
+    };
+    const storage = getWebSessionStorage();
+    if (!storage) return memoryCredentials;
+
+    let serialized: string | null;
+    try {
+      serialized = storage.getItem(WEB_REFRESH_SESSION_KEY);
+    } catch {
+      return memoryCredentials;
+    }
+
+    if (!serialized) return memoryCredentials;
+
+    try {
+      const credentials: unknown = JSON.parse(serialized);
+      if (
+        credentials &&
+        typeof credentials === "object" &&
+        "refreshToken" in credentials &&
+        typeof credentials.refreshToken === "string" &&
+        "refreshExpiresAt" in credentials &&
+        typeof credentials.refreshExpiresAt === "string"
+      ) {
+        webRefreshToken = credentials.refreshToken;
+        webRefreshExpiry = credentials.refreshExpiresAt;
+        return {
+          refreshToken: credentials.refreshToken,
+          refreshExpiresAt: credentials.refreshExpiresAt,
+        };
+      }
+    } catch {
+      // Remove malformed stored session below.
+    }
+
+    webRefreshToken = null;
+    webRefreshExpiry = null;
+    clearWebRefreshSession(storage);
+    return { refreshToken: null, refreshExpiresAt: null };
+  }
+
+  const [refreshToken, refreshExpiresAt] = await Promise.all([
+    SecureStore.getItemAsync(REFRESH_TOKEN_KEY),
+    SecureStore.getItemAsync(REFRESH_EXPIRY_KEY),
+  ]);
+  return { refreshToken, refreshExpiresAt };
+}
+
 function scheduleAccessRefresh(expiresInSeconds: number): void {
   if (accessRefreshTimer) clearTimeout(accessRefreshTimer);
   const delay = Math.max(expiresInSeconds - 60, 30) * 1000;
@@ -64,16 +148,6 @@ function clearAccessRefreshTimer(): void {
   }
 }
 
-async function getRefreshToken(): Promise<string | null> {
-  if (Platform.OS === "web") return webRefreshToken;
-  return SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
-}
-
-async function getRefreshExpiry(): Promise<string | null> {
-  if (Platform.OS === "web") return webRefreshExpiry;
-  return SecureStore.getItemAsync(REFRESH_EXPIRY_KEY);
-}
-
 async function setRefreshCredentials(
   refreshToken: string,
   refreshExpiresAt: string,
@@ -81,6 +155,18 @@ async function setRefreshCredentials(
   if (Platform.OS === "web") {
     webRefreshToken = refreshToken;
     webRefreshExpiry = refreshExpiresAt;
+    const storage = getWebSessionStorage();
+    if (storage) {
+      try {
+        storage.setItem(
+          WEB_REFRESH_SESSION_KEY,
+          JSON.stringify({ refreshToken, refreshExpiresAt }),
+        );
+      } catch {
+        // Keep the current tab functional if browser storage is restricted.
+        clearWebRefreshSession(storage);
+      }
+    }
     return;
   }
   await Promise.all([
@@ -93,6 +179,8 @@ async function deleteRefreshCredentials(): Promise<void> {
   if (Platform.OS === "web") {
     webRefreshToken = null;
     webRefreshExpiry = null;
+    const storage = getWebSessionStorage();
+    if (storage) clearWebRefreshSession(storage);
     return;
   }
   await Promise.all([
@@ -126,7 +214,7 @@ function errorMessage(body: unknown, fallback: string): string {
 export async function request<T>(
   path: string,
   options: {
-    method?: "GET" | "POST" | "DELETE";
+    method?: "GET" | "POST" | "PATCH" | "DELETE";
     body?: unknown;
     authenticated?: boolean;
     retryOnUnauthorized?: boolean;
@@ -218,13 +306,19 @@ export async function refreshSession(): Promise<RefreshSessionResponse> {
 
   const operation = (async () => {
     try {
-      const refreshToken = await getRefreshToken();
+      const { refreshToken, refreshExpiresAt } =
+        await getRefreshCredentials();
       if (!refreshToken) {
         throw new SessionExpiredError();
       }
 
-      const expiry = await getRefreshExpiry();
-      if (expiry && new Date(expiry).getTime() <= Date.now()) {
+      const expiryTime = refreshExpiresAt
+        ? new Date(refreshExpiresAt).getTime()
+        : null;
+      if (
+        expiryTime !== null &&
+        (!Number.isFinite(expiryTime) || expiryTime <= Date.now())
+      ) {
         await clearCredentials();
         throw new SessionExpiredError();
       }
@@ -293,6 +387,263 @@ export async function browseJobs(
   return request<BrowseJobsResponse>(
     `/jobs${search ? `?${search}` : ""}`,
     { authenticated: true },
+  );
+}
+
+function paginationParams(
+  query: { page?: number; pageSize?: number },
+): URLSearchParams {
+  const params = new URLSearchParams();
+  if (query.page !== undefined) params.set("page", String(query.page));
+  if (query.pageSize !== undefined)
+    params.set("pageSize", String(query.pageSize));
+  return params;
+}
+
+export async function listMyJobs(
+  query: { page?: number; pageSize?: number; status?: JobStatus } = {},
+): Promise<Paginated<BackendJob>> {
+  const params = paginationParams(query);
+  if (query.status) params.set("status", query.status);
+  return request<Paginated<BackendJob>>(
+    `/jobs/mine?${params.toString()}`,
+    { authenticated: true },
+  );
+}
+
+export async function getJob(jobId: string): Promise<BackendJob> {
+  return request<BackendJob>(`/jobs/${encodeURIComponent(jobId)}`, {
+    authenticated: true,
+  });
+}
+
+export interface CreateJobInput {
+  title: string;
+  description: string;
+  category: string;
+  experienceLevel: "ENTRY" | "INTERMEDIATE" | "EXPERT";
+  timeline: string;
+  requiredSkills: string[];
+  locationPreference: string | null;
+  remotePreference: "REMOTE" | "ON_SITE" | "EITHER";
+  milestones: Array<{
+    title: string;
+    description?: string | null;
+    amount: string;
+    dueAt?: string | null;
+  }>;
+}
+
+export async function createJob(input: CreateJobInput): Promise<BackendJob> {
+  return request<BackendJob>("/jobs", {
+    method: "POST",
+    body: input,
+    authenticated: true,
+  });
+}
+
+export async function publishJob(jobId: string): Promise<BackendJob> {
+  return request<BackendJob>(
+    `/jobs/${encodeURIComponent(jobId)}/publish`,
+    { method: "POST", authenticated: true },
+  );
+}
+
+export async function closeJob(jobId: string): Promise<BackendJob> {
+  return request<BackendJob>(
+    `/jobs/${encodeURIComponent(jobId)}/close`,
+    { method: "POST", authenticated: true },
+  );
+}
+
+export async function listMyProposals(
+  query: {
+    page?: number;
+    pageSize?: number;
+    status?: ProposalStatus;
+  } = {},
+): Promise<Paginated<BackendProposal>> {
+  const params = paginationParams(query);
+  if (query.status) params.set("status", query.status);
+  return request<Paginated<BackendProposal>>(
+    `/proposals/mine?${params.toString()}`,
+    { authenticated: true },
+  );
+}
+
+export async function listJobProposals(
+  jobId: string,
+  query: { page?: number; pageSize?: number; status?: ProposalStatus } = {},
+): Promise<Paginated<BackendProposal>> {
+  const params = paginationParams(query);
+  if (query.status) params.set("status", query.status);
+  return request<Paginated<BackendProposal>>(
+    `/jobs/${encodeURIComponent(jobId)}/proposals?${params.toString()}`,
+    { authenticated: true },
+  );
+}
+
+export async function submitProposal(
+  jobId: string,
+  input: {
+    coverLetter: string;
+    bidAmount: string;
+    estimatedDeliveryDays: number;
+  },
+): Promise<BackendProposal> {
+  return request<BackendProposal>(
+    `/jobs/${encodeURIComponent(jobId)}/proposals`,
+    { method: "POST", body: input, authenticated: true },
+  );
+}
+
+export async function acceptProposal(
+  proposalId: string,
+): Promise<{ proposal: BackendProposal; order: BackendOrder }> {
+  return request<{ proposal: BackendProposal; order: BackendOrder }>(
+    `/proposals/${encodeURIComponent(proposalId)}/accept`,
+    { method: "POST", authenticated: true },
+  );
+}
+
+export async function rejectProposal(
+  proposalId: string,
+): Promise<BackendProposal> {
+  return request<BackendProposal>(
+    `/proposals/${encodeURIComponent(proposalId)}/reject`,
+    { method: "POST", authenticated: true },
+  );
+}
+
+export async function withdrawProposal(
+  proposalId: string,
+): Promise<BackendProposal> {
+  return request<BackendProposal>(
+    `/proposals/${encodeURIComponent(proposalId)}/withdraw`,
+    { method: "POST", authenticated: true },
+  );
+}
+
+export async function listMyOrders(
+  query: { page?: number; pageSize?: number; status?: OrderStatus } = {},
+): Promise<Paginated<BackendOrder>> {
+  const params = paginationParams(query);
+  if (query.status) params.set("status", query.status);
+  return request<Paginated<BackendOrder>>(
+    `/orders/mine?${params.toString()}`,
+    { authenticated: true },
+  );
+}
+
+export async function getOrder(orderId: string): Promise<BackendOrder> {
+  return request<BackendOrder>(`/orders/${encodeURIComponent(orderId)}`, {
+    authenticated: true,
+  });
+}
+
+export async function agreeToOrderStart(
+  orderId: string,
+): Promise<BackendOrder> {
+  return request<BackendOrder>(
+    `/orders/${encodeURIComponent(orderId)}/start-agreement`,
+    { method: "POST", authenticated: true },
+  );
+}
+
+export async function submitMilestoneWork(
+  orderId: string,
+  milestoneId: string,
+  input: { description: string; links?: string[] },
+  resubmit = false,
+): Promise<void> {
+  const action = resubmit ? "resubmissions" : "submissions";
+  return request<void>(
+    `/orders/${encodeURIComponent(orderId)}/milestones/${encodeURIComponent(milestoneId)}/${action}`,
+    { method: "POST", body: input, authenticated: true },
+  );
+}
+
+export async function approveMilestone(
+  orderId: string,
+  milestoneId: string,
+): Promise<void> {
+  return request<void>(
+    `/orders/${encodeURIComponent(orderId)}/milestones/${encodeURIComponent(milestoneId)}/approve`,
+    { method: "POST", authenticated: true },
+  );
+}
+
+export async function requestMilestoneRevision(
+  orderId: string,
+  milestoneId: string,
+  explanation: string,
+): Promise<void> {
+  return request<void>(
+    `/orders/${encodeURIComponent(orderId)}/milestones/${encodeURIComponent(milestoneId)}/request-revision`,
+    { method: "POST", body: { explanation }, authenticated: true },
+  );
+}
+
+export async function completeOrder(orderId: string): Promise<void> {
+  return request<void>(`/orders/${encodeURIComponent(orderId)}/complete`, {
+    method: "POST",
+    authenticated: true,
+  });
+}
+
+export async function listNotifications(
+  query: { page?: number; pageSize?: number; unreadOnly?: boolean } = {},
+): Promise<Paginated<BackendNotification>> {
+  const params = paginationParams(query);
+  if (query.unreadOnly !== undefined)
+    params.set("unreadOnly", String(query.unreadOnly));
+  return request<Paginated<BackendNotification>>(
+    `/notifications?${params.toString()}`,
+    { authenticated: true },
+  );
+}
+
+export async function getUnreadNotificationCount(): Promise<{
+  unreadCount: number;
+}> {
+  return request<{ unreadCount: number }>("/notifications/unread-count", {
+    authenticated: true,
+  });
+}
+
+export async function markNotificationRead(
+  notificationId: string,
+): Promise<BackendNotification> {
+  return request<BackendNotification>(
+    `/notifications/${encodeURIComponent(notificationId)}/read`,
+    { method: "PATCH", authenticated: true },
+  );
+}
+
+export async function markAllNotificationsRead(): Promise<{
+  updatedCount: number;
+}> {
+  return request<{ updatedCount: number }>("/notifications/read-all", {
+    method: "PATCH",
+    authenticated: true,
+  });
+}
+
+export async function getPublicReputation(
+  userId: string,
+): Promise<BackendReputation> {
+  return request<BackendReputation>(
+    `/users/${encodeURIComponent(userId)}/reputation`,
+  );
+}
+
+export async function getPublicReviews(
+  userId: string,
+  query: { page?: number; pageSize?: number } = {},
+): Promise<Paginated<BackendReview>> {
+  const params = paginationParams(query);
+  return request<Paginated<BackendReview>>(
+    `/users/${encodeURIComponent(userId)}/reviews?${params.toString()}`,
   );
 }
 

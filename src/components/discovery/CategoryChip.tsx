@@ -1,9 +1,10 @@
 import React from 'react';
 import { View, Text, Pressable } from 'react-native';
 import { AppIcon } from '../AppIcon';
+import type { Category } from '../../constants/categories';
 
 interface CategoryChipProps {
-  category: any;
+  category: Category;
 }
 
 export function CategoryChip({ category }: CategoryChipProps) {
@@ -12,8 +13,7 @@ export function CategoryChip({ category }: CategoryChipProps) {
       <View className="mb-2">
         <AppIcon name={category.icon} size={22} color="#EC1257" />
       </View>
-      <Text className="text-[12.5px] font-inter-bold text-ink mb-1 text-center">{category.title}</Text>
-      <Text className="text-[11px] text-gray-muted">{category.count}</Text>
+      <Text className="text-[12.5px] font-inter-bold text-ink text-center">{category.label}</Text>
     </Pressable>
   );
 }

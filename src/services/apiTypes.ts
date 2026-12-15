@@ -59,6 +59,172 @@ export interface BrowseJobsResponse {
   };
 }
 
+export type JobStatus =
+  | "DRAFT"
+  | "OPEN"
+  | "IN_PROGRESS"
+  | "CLOSED"
+  | "COMPLETED";
+export type ProposalStatus = "PENDING" | "ACCEPTED" | "REJECTED" | "WITHDRAWN";
+export type OrderStatus = "AWAITING_FUNDING" | "IN_PROGRESS" | "COMPLETED";
+export type OrderMilestoneStatus =
+  | "PENDING"
+  | "IN_PROGRESS"
+  | "SUBMITTED"
+  | "REVISION_REQUESTED"
+  | "APPROVED";
+
+export interface Paginated<T> {
+  items: T[];
+  pagination: {
+    page: number;
+    pageSize: number;
+    totalItems: number;
+    totalPages: number;
+  };
+}
+
+export interface BackendJob {
+  id: string;
+  clientId: string;
+  title: string;
+  description: string;
+  category: string;
+  experienceLevel: "ENTRY" | "INTERMEDIATE" | "EXPERT";
+  timeline: string;
+  requiredSkills: string[];
+  locationPreference: string | null;
+  remotePreference: JobRemotePreference;
+  budget: string;
+  status: JobStatus;
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  milestones: BackendJobMilestone[];
+  proposalCount?: number;
+  client?: {
+    clientProfile: {
+      displayName: string | null;
+    } | null;
+  };
+}
+
+export interface BackendProposal {
+  id: string;
+  jobId: string;
+  freelancerId: string;
+  coverLetter: string;
+  bidAmount: string;
+  estimatedDeliveryDays: number;
+  status: ProposalStatus;
+  createdAt: string;
+  updatedAt: string;
+  acceptedAt: string | null;
+  rejectedAt: string | null;
+  withdrawnAt: string | null;
+  job: Pick<
+    BackendJob,
+    | "id"
+    | "title"
+    | "category"
+    | "experienceLevel"
+    | "timeline"
+    | "budget"
+    | "status"
+    | "remotePreference"
+    | "locationPreference"
+    | "publishedAt"
+  > & {
+    client?: {
+      clientProfile: { displayName: string | null } | null;
+    };
+  };
+  freelancer?: {
+    id: string;
+    freelancerProfile: { displayName: string | null } | null;
+  };
+}
+
+export interface BackendOrderMilestone {
+  id?: string;
+  title?: string;
+  description?: string | null;
+  amount?: string;
+  position?: number;
+  dueAt?: string | null;
+  status: OrderMilestoneStatus;
+  submissions?: Array<{
+    id: string;
+    version: number;
+    description: string;
+    links: string[];
+    submittedAt: string;
+  }>;
+}
+
+export interface BackendOrder {
+  id: string;
+  jobId: string;
+  clientId: string;
+  freelancerId: string;
+  status: OrderStatus;
+  createdAt: string;
+  startedAt: string | null;
+  completedAt: string | null;
+  clientStartAgreedAt: string | null;
+  freelancerStartAgreedAt: string | null;
+  job: Pick<BackendJob, "id" | "title" | "budget" | "category">;
+  client: {
+    id: string;
+    clientProfile: { displayName: string | null } | null;
+  };
+  freelancer: {
+    id: string;
+    freelancerProfile: { displayName: string | null } | null;
+  };
+  proposal: {
+    id: string;
+    bidAmount: string;
+    estimatedDeliveryDays: number;
+    acceptedAt: string | null;
+  };
+  milestones: BackendOrderMilestone[];
+  progress?: {
+    approvedMilestones: number;
+    totalMilestones: number;
+    percentage: number;
+  };
+}
+
+export interface BackendNotification {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  relatedEntityType: string | null;
+  relatedEntityId: string | null;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface BackendReview {
+  id: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+  reviewer: {
+    id: string;
+    displayName: string;
+  };
+}
+
+export interface BackendReputation {
+  userId: string;
+  averageRating: number | null;
+  totalReviews: number;
+  distribution: Record<1 | 2 | 3 | 4 | 5, number>;
+}
+
 export interface GoogleLoginRequest {
   idToken: string;
   nonce: string;
