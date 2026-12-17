@@ -11,16 +11,26 @@ import {
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
+  agreeToOrderStart,
   approveMilestone,
   completeOrder,
   getOrder,
+  getOrderEscrows,
+  listMyFinancialTransactions,
   requestMilestoneRevision,
   SessionExpiredError,
   submitMilestoneWork,
 } from "../../../src/services/api";
-import type { BackendOrder, BackendOrderMilestone } from "../../../src/services/apiTypes";
+import type {
+  BackendOrder,
+  BackendOrderMilestone,
+  FinancialTransactionItem,
+  OrderEscrowResponse,
+  OrderStatus,
+} from "../../../src/services/apiTypes";
 import { ApiError } from "../../../src/services/api";
 import { useUser } from "../../../src/context/UserContext";
+import { SimulatedEscrowCard } from "../../../src/components/orders/SimulatedEscrowCard";
 
 function money(value: string | undefined): string {
   const amount = Number(value);
@@ -39,6 +49,17 @@ function titleCase(value: string): string {
   );
 }
 
+function orderStatusBadge(status: OrderStatus) {
+  switch (status) {
+    case "COMPLETED":
+      return { bg: "#DCFCE7", text: "#166534", label: "Completed" };
+    case "IN_PROGRESS":
+      return { bg: "#FDE8EF", text: "#C10E48", label: "In Progress" };
+    case "AWAITING_FUNDING":
+      return { bg: "#FEF3C7", text: "#92400E", label: "Awaiting Funding" };
+  }
+}
+
 function message(error: unknown): string {
   if (error instanceof ApiError) return error.message;
   return error instanceof Error ? error.message : "The request could not be completed.";
@@ -50,20 +71,51 @@ export default function OrderDetailScreen() {
   const { user, logout } = useUser();
   const { width } = useWindowDimensions();
   const [order, setOrder] = useState<BackendOrder | null>(null);
+  const [escrowData, setEscrowData] = useState<OrderEscrowResponse | null>(null);
+  const [escrowLoading, setEscrowLoading] = useState(true);
+  const [escrowError, setEscrowError] = useState<string | null>(null);
+  const [orderTransactions, setOrderTransactions] = useState<FinancialTransactionItem[]>([]);
   const [workDescriptions, setWorkDescriptions] = useState<Record<string, string>>({});
   const [revisionNotes, setRevisionNotes] = useState<Record<string, string>>({});
   const [workLinks, setWorkLinks] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [savingAction, setSavingAction] = useState<string | null>(null);
+  const [startSuccess, setStartSuccess] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
+
+  const loadEscrowAndTransactions = useCallback(async () => {
+    if (!id) return;
+    setEscrowLoading(true);
+    setEscrowError(null);
+    try {
+      const [escrows, txResponse] = await Promise.all([
+        getOrderEscrows(id),
+        listMyFinancialTransactions({ page: 1, pageSize: 50 }),
+      ]);
+      setEscrowData(escrows);
+      setOrderTransactions(txResponse.items.filter((tx) => tx.orderId === id));
+    } catch (requestError) {
+      if (requestError instanceof SessionExpiredError) {
+        await logout();
+        return;
+      }
+      setEscrowError(message(requestError));
+    } finally {
+      setEscrowLoading(false);
+    }
+  }, [id, logout]);
 
   const loadOrder = useCallback(async () => {
     if (!id) return;
     setLoading(true);
     setError(null);
     try {
-      setOrder(await getOrder(id));
+      const [loadedOrder] = await Promise.all([
+        getOrder(id),
+        loadEscrowAndTransactions(),
+      ]);
+      setOrder(loadedOrder);
     } catch (requestError) {
       if (requestError instanceof SessionExpiredError) {
         await logout();
@@ -73,18 +125,45 @@ export default function OrderDetailScreen() {
     } finally {
       setLoading(false);
     }
-  }, [id, logout]);
+  }, [id, loadEscrowAndTransactions, logout]);
 
   useEffect(() => {
     void loadOrder();
   }, [loadOrder, retryKey]);
 
   const runAction = async (actionId: string, action: () => Promise<unknown>) => {
+    if (savingAction !== null) return;
     setSavingAction(actionId);
     setError(null);
+    setStartSuccess(null);
     try {
       await action();
       await loadOrder();
+    } catch (requestError) {
+      if (requestError instanceof SessionExpiredError) {
+        await logout();
+        return;
+      }
+      setError(message(requestError));
+    } finally {
+      setSavingAction(null);
+    }
+  };
+
+  const handleAgreeToStart = async () => {
+    if (!order || savingAction !== null) return;
+    setSavingAction("start-agreement");
+    setError(null);
+    setStartSuccess(null);
+    try {
+      const updated = await agreeToOrderStart(order.id);
+      setOrder(updated);
+      setStartSuccess(
+        updated.status === "IN_PROGRESS"
+          ? "Both parties have agreed to start. The project is now In Progress."
+          : "Your agreement to start was recorded. Waiting for the other participant.",
+      );
+      await loadEscrowAndTransactions();
     } catch (requestError) {
       if (requestError instanceof SessionExpiredError) {
         await logout();
@@ -125,6 +204,18 @@ export default function OrderDetailScreen() {
     : order.client.clientProfile?.displayName;
   const allApproved = order.milestones.length > 0 &&
     order.milestones.every((milestone) => milestone.status === "APPROVED");
+  const statusBadge = orderStatusBadge(order.status);
+  const currentUserAgreed = isClient
+    ? order.clientStartAgreedAt !== null
+    : order.freelancerStartAgreedAt !== null;
+  const otherPartyAgreed = isClient
+    ? order.freelancerStartAgreedAt !== null
+    : order.clientStartAgreedAt !== null;
+  const blockedByRefund = Boolean(
+    escrowData &&
+      escrowData.items.some((escrow) => escrow.status === "REFUNDED") &&
+      escrowData.active === null,
+  );
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -132,6 +223,11 @@ export default function OrderDetailScreen() {
         <Text style={styles.link}>← My Orders</Text>
       </Pressable>
       {error && <Text style={styles.error}>{error}</Text>}
+      {startSuccess && (
+        <View style={styles.successBanner}>
+          <Text style={styles.successBannerText}>{startSuccess}</Text>
+        </View>
+      )}
 
       <Text style={styles.title}>{order.job.title}</Text>
       <Text style={styles.detailSubtitle}>
@@ -141,6 +237,69 @@ export default function OrderDetailScreen() {
 
       <View style={[styles.orderLayout, width < 900 && styles.orderLayoutMobile]}>
         <View style={styles.timelineColumn}>
+          {order.status === "AWAITING_FUNDING" && (
+            <View style={styles.startCard}>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>Project Start Agreement</Text>
+                <View style={[styles.summaryStatus, { backgroundColor: statusBadge.bg }]}>
+                  <Text style={[styles.status, { color: statusBadge.text }]}>
+                    {statusBadge.label}
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.muted}>
+                Both the client and freelancer must agree to start before milestone work can begin. One party's agreement alone does not start the project.
+              </Text>
+              <View style={styles.agreementList}>
+                <View style={styles.agreementRow}>
+                  <Text style={styles.agreementParty}>Client</Text>
+                  <Text style={[styles.agreementState, order.clientStartAgreedAt && styles.agreedText]}>
+                    {order.clientStartAgreedAt
+                      ? `Agreed (${new Date(order.clientStartAgreedAt).toLocaleString()})`
+                      : "Pending agreement"}
+                  </Text>
+                </View>
+                <View style={styles.agreementRow}>
+                  <Text style={styles.agreementParty}>Freelancer</Text>
+                  <Text style={[styles.agreementState, order.freelancerStartAgreedAt && styles.agreedText]}>
+                    {order.freelancerStartAgreedAt
+                      ? `Agreed (${new Date(order.freelancerStartAgreedAt).toLocaleString()})`
+                      : "Pending agreement"}
+                  </Text>
+                </View>
+              </View>
+              {blockedByRefund ? (
+                <View style={styles.notice}>
+                  <Text style={styles.noticeTitle}>New simulated funding required</Text>
+                  <Text style={styles.muted}>
+                    A previous simulated escrow was refunded. The client must record a new simulated funding hold before either party can agree to start.
+                  </Text>
+                </View>
+              ) : currentUserAgreed ? (
+                <View style={styles.agreedNotice}>
+                  <Text style={styles.agreedNoticeText}>
+                    {otherPartyAgreed
+                      ? "Both agreements are recorded."
+                      : `You have agreed to start. Waiting for the ${isClient ? "freelancer" : "client"} to agree.`}
+                  </Text>
+                </View>
+              ) : (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={savingAction !== null}
+                  style={[styles.primaryButton, savingAction !== null && styles.disabledButton]}
+                  onPress={() => void handleAgreeToStart()}
+                >
+                  <Text style={styles.primaryText}>
+                    {savingAction === "start-agreement"
+                      ? "Recording agreement…"
+                      : "Agree to Start Project"}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <View>
@@ -189,6 +348,30 @@ export default function OrderDetailScreen() {
               </Pressable>
             )}
           </View>
+
+          {orderTransactions.length > 0 && (
+            <View style={[styles.section, styles.txSection]}>
+              <Text style={styles.sectionTitle}>Simulated Financial History</Text>
+              <Text style={styles.muted}>
+                Simulated ledger entries recorded for this order (no real money moved).
+              </Text>
+              {orderTransactions.map((tx) => (
+                <View key={tx.id} style={styles.txRow}>
+                  <View style={styles.txInfo}>
+                    <Text style={styles.txTitle}>{titleCase(tx.type)}</Text>
+                    <Text style={styles.meta}>
+                      {titleCase(tx.status)} · {tx.reference} ·{" "}
+                      {new Date(tx.createdAt).toLocaleString()}
+                    </Text>
+                    {!!tx.description && (
+                      <Text style={styles.txDesc}>{tx.description}</Text>
+                    )}
+                  </View>
+                  <Text style={styles.txAmount}>{money(tx.amount)}</Text>
+                </View>
+              ))}
+            </View>
+          )}
         </View>
 
         <View
@@ -199,8 +382,10 @@ export default function OrderDetailScreen() {
         >
           <View style={styles.orderCard}>
             <Text style={styles.summaryTitle}>Order Summary</Text>
-            <View style={styles.summaryStatus}>
-              <Text style={styles.status}>{titleCase(order.status)}</Text>
+            <View style={[styles.summaryStatus, { backgroundColor: statusBadge.bg }]}>
+              <Text style={[styles.status, { color: statusBadge.text }]}>
+                {statusBadge.label}
+              </Text>
             </View>
             <Text style={styles.amount}>{money(order.proposal.bidAmount)}</Text>
             <Text style={styles.summaryCaption}>Agreed project total</Text>
@@ -210,21 +395,26 @@ export default function OrderDetailScreen() {
               label={isClient ? "Freelancer" : "Client"}
               value={counterpartName || "SkillNest member"}
             />
-            {order.status === "AWAITING_FUNDING" && (
-              <View style={styles.notice}>
-                <Text style={styles.noticeTitle}>Awaiting funding</Text>
-                <Text style={styles.muted}>
-                  The existing payment API is simulated and is not connected to this screen.
-                </Text>
-              </View>
-            )}
-            {order.status === "IN_PROGRESS" && (
-              <Text style={styles.summaryNote}>
-                Start agreements: client {order.clientStartAgreedAt ? "recorded" : "not recorded"} ·
-                freelancer {order.freelancerStartAgreedAt ? "recorded" : "not recorded"}
-              </Text>
-            )}
+            <SummaryRow
+              label="Client start"
+              value={order.clientStartAgreedAt ? "Agreed" : "Pending"}
+            />
+            <SummaryRow
+              label="Freelancer start"
+              value={order.freelancerStartAgreedAt ? "Agreed" : "Pending"}
+            />
           </View>
+
+          <SimulatedEscrowCard
+            order={order}
+            isClient={isClient}
+            escrowData={escrowData}
+            loading={escrowLoading}
+            loadError={escrowError}
+            onRetryLoad={() => void loadEscrowAndTransactions()}
+            onOperationComplete={loadOrder}
+            onSessionExpired={logout}
+          />
         </View>
       </View>
     </ScrollView>
@@ -413,4 +603,21 @@ const styles = StyleSheet.create({
   noticeTitle: { color: "#92400E", fontFamily: "Inter_700Bold" },
   error: { color: "#B42318", fontSize: 13, marginBottom: 12 },
   link: { color: "#EC1257", fontFamily: "Inter_700Bold", marginTop: 10 },
+  successBanner: { backgroundColor: "#F0FDF4", borderWidth: 1, borderColor: "#BBF7D0", borderRadius: 10, padding: 14, marginBottom: 14 },
+  successBannerText: { color: "#166534", fontSize: 13.5, fontFamily: "Inter_600SemiBold" },
+  startCard: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E7E9F1", borderRadius: 14, padding: 22, gap: 12, marginBottom: 18 },
+  agreementList: { gap: 8, marginTop: 4 },
+  agreementRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#F6F7FB", flexWrap: "wrap" },
+  agreementParty: { color: "#10172A", fontSize: 13, fontFamily: "Inter_700Bold" },
+  agreementState: { color: "#5B6472", fontSize: 12.5, fontFamily: "Inter_500Medium" },
+  agreedText: { color: "#166534", fontFamily: "Inter_700Bold" },
+  agreedNotice: { backgroundColor: "#F0FDF4", borderRadius: 10, padding: 12 },
+  agreedNoticeText: { color: "#166534", fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  disabledButton: { opacity: 0.6 },
+  txSection: { marginTop: 18 },
+  txRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: "#F6F7FB" },
+  txInfo: { flex: 1, minWidth: 0 },
+  txTitle: { color: "#10172A", fontSize: 14, fontFamily: "Manrope_700Bold" },
+  txDesc: { color: "#5B6472", fontSize: 12, marginTop: 4, lineHeight: 17 },
+  txAmount: { color: "#10172A", fontSize: 15, fontFamily: "Manrope_800ExtraBold" },
 });

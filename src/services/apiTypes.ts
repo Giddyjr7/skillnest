@@ -281,6 +281,83 @@ export interface CurrentUserResponse {
   administrativePermissions: string[];
 }
 
+export type SimulationOutcome = "SUCCESS" | "FAILURE";
+export type PaymentStatus =
+  | "PENDING"
+  | "PROCESSING"
+  | "SUCCEEDED"
+  | "FAILED"
+  | "CANCELLED";
+export type EscrowStatus = "HELD" | "RELEASED" | "REFUNDED";
+export type FinancialTransactionType =
+  | "PAYMENT_FUNDING"
+  | "ESCROW_RELEASE"
+  | "ESCROW_REFUND";
+export type FinancialTransactionStatus = "SUCCEEDED" | "FAILED";
+
+export interface SimulatedPaymentSummary {
+  id: string;
+  orderId?: string;
+  status: PaymentStatus;
+  amount: string;
+  currency: string;
+  reference: string;
+  providerIdentifier: string;
+  failureReason: string | null;
+  createdAt: string;
+}
+
+export interface SimulatedEscrowSummary {
+  id: string;
+  orderId?: string;
+  amountHeld: string;
+  currency: string;
+  status: EscrowStatus;
+  createdAt: string;
+  releasedAt: string | null;
+  refundedAt: string | null;
+  payment?: {
+    id: string;
+    status: PaymentStatus;
+    reference: string;
+    providerIdentifier: string;
+  };
+}
+
+export interface FinancialTransactionItem {
+  id: string;
+  orderId?: string;
+  paymentId?: string | null;
+  type: FinancialTransactionType;
+  amount: string;
+  currency: string;
+  status: FinancialTransactionStatus;
+  reference: string;
+  description?: string;
+  createdAt: string;
+}
+
+export interface OrderEscrowResponse {
+  simulationOnly: true;
+  items: SimulatedEscrowSummary[];
+  active: SimulatedEscrowSummary | null;
+}
+
+export interface SimulatePaymentResponse {
+  simulationOnly: true;
+  orderId: string;
+  payment: SimulatedPaymentSummary;
+  escrow: SimulatedEscrowSummary | null;
+  transaction: FinancialTransactionItem;
+}
+
+export interface EscrowOperationResponse {
+  simulationOnly: true;
+  orderId: string;
+  escrow: SimulatedEscrowSummary;
+  transaction: FinancialTransactionItem;
+}
+
 export interface SessionSummary {
   id: string;
   createdAt: string;

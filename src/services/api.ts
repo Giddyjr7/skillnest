@@ -17,8 +17,14 @@ import type {
   ProposalStatus,
   BackendReview,
   BackendReputation,
+  EscrowOperationResponse,
+  FinancialTransactionItem,
+  OrderEscrowResponse,
   RefreshSessionResponse,
   SessionSummary,
+  SimulatePaymentResponse,
+  SimulatedPaymentSummary,
+  SimulationOutcome,
 } from "./apiTypes";
 
 // Temporary web-only storage: XSS can steal these tokens. Production should evaluate
@@ -216,6 +222,7 @@ export async function request<T>(
   options: {
     method?: "GET" | "POST" | "PATCH" | "DELETE";
     body?: unknown;
+    headers?: Record<string, string>;
     authenticated?: boolean;
     retryOnUnauthorized?: boolean;
   } = {},
@@ -226,6 +233,7 @@ export async function request<T>(
     try {
       const headers: Record<string, string> = {
         Accept: "application/json",
+        ...options.headers,
       };
       if (options.body !== undefined) {
         headers["Content-Type"] = "application/json";
@@ -497,6 +505,15 @@ export async function submitProposal(
   );
 }
 
+export async function getProposal(
+  proposalId: string,
+): Promise<BackendProposal> {
+  return request<BackendProposal>(
+    `/proposals/${encodeURIComponent(proposalId)}`,
+    { authenticated: true },
+  );
+}
+
 export async function acceptProposal(
   proposalId: string,
 ): Promise<{ proposal: BackendProposal; order: BackendOrder }> {
@@ -589,6 +606,101 @@ export async function completeOrder(orderId: string): Promise<void> {
     method: "POST",
     authenticated: true,
   });
+}
+
+export function createIdempotencyKey(prefix = "sim"): string {
+  const safePrefix =
+    prefix.replace(/[^A-Za-z0-9._:-]/g, "").slice(0, 24) || "sim";
+  const random =
+    typeof globalThis.crypto?.randomUUID === "function"
+      ? globalThis.crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+  return `${safePrefix}:${random}`.slice(0, 128);
+}
+
+export async function simulateOrderPayment(
+  orderId: string,
+  outcome: SimulationOutcome,
+  idempotencyKey: string,
+): Promise<SimulatePaymentResponse> {
+  return request<SimulatePaymentResponse>(
+    `/orders/${encodeURIComponent(orderId)}/payments/simulate`,
+    {
+      method: "POST",
+      body: { outcome },
+      headers: { "Idempotency-Key": idempotencyKey },
+      authenticated: true,
+    },
+  );
+}
+
+export async function listMyPayments(
+  query: { page?: number; pageSize?: number } = {},
+): Promise<Paginated<SimulatedPaymentSummary> & { simulationOnly: true }> {
+  const params = paginationParams(query);
+  const search = params.toString();
+  return request<Paginated<SimulatedPaymentSummary> & { simulationOnly: true }>(
+    `/payments/mine${search ? `?${search}` : ""}`,
+    { authenticated: true },
+  );
+}
+
+export async function getPayment(
+  paymentId: string,
+): Promise<SimulatedPaymentSummary & { simulationOnly: true }> {
+  return request<SimulatedPaymentSummary & { simulationOnly: true }>(
+    `/payments/${encodeURIComponent(paymentId)}`,
+    { authenticated: true },
+  );
+}
+
+export async function getOrderEscrows(
+  orderId: string,
+): Promise<OrderEscrowResponse> {
+  return request<OrderEscrowResponse>(
+    `/orders/${encodeURIComponent(orderId)}/escrow`,
+    { authenticated: true },
+  );
+}
+
+export async function listMyFinancialTransactions(
+  query: { page?: number; pageSize?: number } = {},
+): Promise<Paginated<FinancialTransactionItem> & { simulationOnly: true }> {
+  const params = paginationParams(query);
+  const search = params.toString();
+  return request<
+    Paginated<FinancialTransactionItem> & { simulationOnly: true }
+  >(`/financial-transactions/mine${search ? `?${search}` : ""}`, {
+    authenticated: true,
+  });
+}
+
+export async function releaseOrderEscrow(
+  orderId: string,
+  idempotencyKey: string,
+): Promise<EscrowOperationResponse> {
+  return request<EscrowOperationResponse>(
+    `/orders/${encodeURIComponent(orderId)}/escrow/release`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      authenticated: true,
+    },
+  );
+}
+
+export async function refundOrderEscrow(
+  orderId: string,
+  idempotencyKey: string,
+): Promise<EscrowOperationResponse> {
+  return request<EscrowOperationResponse>(
+    `/orders/${encodeURIComponent(orderId)}/escrow/refund`,
+    {
+      method: "POST",
+      headers: { "Idempotency-Key": idempotencyKey },
+      authenticated: true,
+    },
+  );
 }
 
 export async function listNotifications(

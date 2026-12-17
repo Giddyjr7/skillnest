@@ -10,10 +10,18 @@ import {
 import { useRouter } from "expo-router";
 import {
   ApiError,
+  getPayment,
+  listMyFinancialTransactions,
   listMyOrders,
+  listMyPayments,
   SessionExpiredError,
 } from "../../../src/services/api";
-import type { BackendOrder, OrderStatus } from "../../../src/services/apiTypes";
+import type {
+  BackendOrder,
+  FinancialTransactionItem,
+  OrderStatus,
+  SimulatedPaymentSummary,
+} from "../../../src/services/apiTypes";
 import { useUser } from "../../../src/context/UserContext";
 
 function money(value: string): string {
@@ -36,7 +44,17 @@ function orderStatus(status: BackendOrder["status"]): string {
 export default function MyOrdersScreen() {
   const router = useRouter();
   const { user, logout } = useUser();
+  const isClient = user.role === "CLIENT";
+  const [activeTab, setActiveTab] = useState<
+    "orders" | "transactions" | "payments"
+  >("orders");
   const [orders, setOrders] = useState<BackendOrder[]>([]);
+  const [transactions, setTransactions] = useState<FinancialTransactionItem[]>(
+    [],
+  );
+  const [payments, setPayments] = useState<SimulatedPaymentSummary[]>([]);
+  const [selectedPayment, setSelectedPayment] =
+    useState<SimulatedPaymentSummary | null>(null);
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<OrderStatus | null>(null);
   const [totalPages, setTotalPages] = useState(0);
@@ -48,12 +66,34 @@ export default function MyOrdersScreen() {
     let active = true;
     setLoading(true);
     setError(null);
-    void listMyOrders({ page, pageSize: 10, ...(status ? { status } : {}) })
-      .then((response) => {
+
+    const load = async () => {
+      if (activeTab === "orders") {
+        const response = await listMyOrders({
+          page,
+          pageSize: 10,
+          ...(status ? { status } : {}),
+        });
         if (!active) return;
         setOrders(response.items);
         setTotalPages(response.pagination.totalPages);
-      })
+      } else if (activeTab === "transactions") {
+        const response = await listMyFinancialTransactions({
+          page,
+          pageSize: 10,
+        });
+        if (!active) return;
+        setTransactions(response.items);
+        setTotalPages(response.pagination.totalPages);
+      } else if (isClient) {
+        const response = await listMyPayments({ page, pageSize: 10 });
+        if (!active) return;
+        setPayments(response.items);
+        setTotalPages(response.pagination.totalPages);
+      }
+    };
+
+    void load()
       .catch(async (requestError: unknown) => {
         if (!active) return;
         if (requestError instanceof SessionExpiredError) {
@@ -65,7 +105,7 @@ export default function MyOrdersScreen() {
             ? requestError.message
             : requestError instanceof Error
               ? requestError.message
-              : "Unable to load your orders.",
+              : "Unable to load your records.",
         );
       })
       .finally(() => {
@@ -74,59 +114,123 @@ export default function MyOrdersScreen() {
     return () => {
       active = false;
     };
-  }, [logout, page, retryKey, status]);
+  }, [activeTab, isClient, logout, page, retryKey, status]);
 
-  const isClient = user.role === "CLIENT";
+  const handleInspectPayment = async (paymentId: string) => {
+    try {
+      const detail = await getPayment(paymentId);
+      setSelectedPayment(detail);
+    } catch (requestError) {
+      if (requestError instanceof SessionExpiredError) {
+        await logout();
+        return;
+      }
+      setError(
+        requestError instanceof ApiError
+          ? requestError.message
+          : "Could not load payment details.",
+      );
+    }
+  };
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.title}>My Orders</Text>
       <Text style={styles.subtitle}>
-        Orders shared between you and the other marketplace participant.
+        Orders shared between you and the other marketplace participant, plus simulated escrow ledger history.
       </Text>
 
-      <View style={styles.filters}>
+      <View style={styles.viewTabs}>
         {(
           [
-            { label: "All", value: null },
-            { label: "Awaiting Funding", value: "AWAITING_FUNDING" },
-            { label: "In Progress", value: "IN_PROGRESS" },
-            { label: "Completed", value: "COMPLETED" },
-          ] as const
-        ).map((filter) => (
+            { id: "orders", label: "Orders" },
+            { id: "transactions", label: "Simulated Transactions" },
+            ...(isClient
+              ? [{ id: "payments" as const, label: "Simulated Payments" }]
+              : []),
+          ] as Array<{
+            id: "orders" | "transactions" | "payments";
+            label: string;
+          }>
+        ).map((tab) => (
           <Pressable
-            key={filter.label}
+            key={tab.id}
             accessibilityRole="button"
-            accessibilityState={{ selected: status === filter.value }}
+            accessibilityState={{ selected: activeTab === tab.id }}
             onPress={() => {
               setPage(1);
-              setStatus(filter.value);
+              setSelectedPayment(null);
+              setActiveTab(tab.id);
             }}
             style={[
-              styles.filterPill,
-              status === filter.value && styles.filterPillActive,
+              styles.viewTab,
+              activeTab === tab.id && styles.viewTabActive,
             ]}
           >
             <Text
               style={[
-                styles.filterText,
-                status === filter.value && styles.filterTextActive,
+                styles.viewTabText,
+                activeTab === tab.id && styles.viewTabTextActive,
               ]}
             >
-              {filter.label}
+              {tab.label}
             </Text>
           </Pressable>
         ))}
       </View>
 
+      {activeTab === "orders" && (
+        <View style={styles.filters}>
+          {(
+            [
+              { label: "All", value: null },
+              { label: "Awaiting Funding", value: "AWAITING_FUNDING" },
+              { label: "In Progress", value: "IN_PROGRESS" },
+              { label: "Completed", value: "COMPLETED" },
+            ] as const
+          ).map((filter) => (
+            <Pressable
+              key={filter.label}
+              accessibilityRole="button"
+              accessibilityState={{ selected: status === filter.value }}
+              onPress={() => {
+                setPage(1);
+                setStatus(filter.value);
+              }}
+              style={[
+                styles.filterPill,
+                status === filter.value && styles.filterPillActive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.filterText,
+                  status === filter.value && styles.filterTextActive,
+                ]}
+              >
+                {filter.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+
+      {activeTab !== "orders" && (
+        <View style={styles.simBanner}>
+          <Text style={styles.simBannerText}>
+            Simulation Only: Records below reflect simulated USD escrow operations. No real money, card, or bank transfer occurred.
+          </Text>
+        </View>
+      )}
+
       {loading ? (
         <View style={styles.stateCard}>
           <ActivityIndicator color="#EC1257" />
-          <Text style={styles.muted}>Loading orders…</Text>
+          <Text style={styles.muted}>Loading…</Text>
         </View>
       ) : error ? (
         <View style={styles.stateCard}>
-          <Text style={styles.cardTitle}>Orders could not be loaded</Text>
+          <Text style={styles.cardTitle}>Could not load records</Text>
           <Text style={styles.muted}>{error}</Text>
           <Pressable
             style={styles.primaryButton}
@@ -135,6 +239,112 @@ export default function MyOrdersScreen() {
             <Text style={styles.primaryText}>Retry</Text>
           </Pressable>
         </View>
+      ) : activeTab === "transactions" ? (
+        transactions.length === 0 ? (
+          <View style={styles.stateCard}>
+            <Text style={styles.cardTitle}>No simulated transactions yet</Text>
+            <Text style={styles.muted}>
+              Simulated funding, escrow release, and pre-start refund entries will appear here.
+            </Text>
+          </View>
+        ) : (
+          transactions.map((tx) => (
+            <Pressable
+              key={tx.id}
+              style={styles.card}
+              onPress={() => {
+                if (tx.orderId) router.push(`/orders/${tx.orderId}` as never);
+              }}
+            >
+              <View style={styles.cardHeader}>
+                <View style={styles.jobTitleWrap}>
+                  <Text style={styles.meta}>
+                    {tx.reference} · {new Date(tx.createdAt).toLocaleString()}
+                  </Text>
+                  <Text style={styles.cardTitle}>
+                    {tx.type.replaceAll("_", " ")}
+                  </Text>
+                  {!!tx.description && (
+                    <Text style={styles.meta}>{tx.description}</Text>
+                  )}
+                </View>
+                <View style={styles.amountStatus}>
+                  <Text style={styles.status}>{tx.status}</Text>
+                  <Text style={styles.amount}>{money(tx.amount)}</Text>
+                </View>
+              </View>
+            </Pressable>
+          ))
+        )
+      ) : activeTab === "payments" ? (
+        <>
+          {selectedPayment && (
+            <View style={styles.detailCard}>
+              <View style={styles.cardHeader}>
+                <Text style={styles.cardTitle}>Simulated Payment Detail</Text>
+                <Pressable onPress={() => setSelectedPayment(null)}>
+                  <Text style={styles.status}>Close</Text>
+                </Pressable>
+              </View>
+              <Text style={styles.meta}>Reference: {selectedPayment.reference}</Text>
+              <Text style={styles.meta}>
+                Status: {selectedPayment.status} · Amount: {money(selectedPayment.amount)} {selectedPayment.currency}
+              </Text>
+              <Text style={styles.meta}>
+                Provider: {selectedPayment.providerIdentifier}
+              </Text>
+              {!!selectedPayment.failureReason && (
+                <Text style={styles.meta}>
+                  Failure reason: {selectedPayment.failureReason}
+                </Text>
+              )}
+              {selectedPayment.orderId && (
+                <Pressable
+                  style={styles.primaryButton}
+                  onPress={() =>
+                    router.push(`/orders/${selectedPayment.orderId}` as never)
+                  }
+                >
+                  <Text style={styles.primaryText}>Open Order</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+          {payments.length === 0 ? (
+            <View style={styles.stateCard}>
+              <Text style={styles.cardTitle}>No simulated payments yet</Text>
+              <Text style={styles.muted}>
+                Simulated payment attempts you initiate as a client will appear here.
+              </Text>
+            </View>
+          ) : (
+            payments.map((payment) => (
+              <Pressable
+                key={payment.id}
+                style={styles.card}
+                onPress={() => void handleInspectPayment(payment.id)}
+              >
+                <View style={styles.cardHeader}>
+                  <View style={styles.jobTitleWrap}>
+                    <Text style={styles.meta}>
+                      {payment.reference} · {new Date(payment.createdAt).toLocaleString()}
+                    </Text>
+                    <Text style={styles.cardTitle}>
+                      {payment.providerIdentifier.replaceAll("_", " ")}
+                    </Text>
+                    {!!payment.failureReason && (
+                      <Text style={styles.meta}>{payment.failureReason}</Text>
+                    )}
+                  </View>
+                  <View style={styles.amountStatus}>
+                    <Text style={styles.status}>{payment.status}</Text>
+                    <Text style={styles.amount}>{money(payment.amount)}</Text>
+                  </View>
+                </View>
+              </Pressable>
+            ))
+          )}
+        </>
       ) : orders.length === 0 ? (
         <View style={styles.stateCard}>
           <Text style={styles.cardTitle}>No orders yet</Text>
@@ -228,4 +438,12 @@ const styles = StyleSheet.create({
   pagination: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 24, marginTop: 8 },
   pageControl: { color: "#10172A", fontFamily: "Inter_600SemiBold" },
   disabled: { color: "#93A0B4" },
+  viewTabs: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 16 },
+  viewTab: { backgroundColor: "#FFFFFF", borderWidth: 1.5, borderColor: "#E7E9F1", borderRadius: 10, paddingHorizontal: 14, paddingVertical: 9 },
+  viewTabActive: { backgroundColor: "#0B1220", borderColor: "#0B1220" },
+  viewTabText: { color: "#5B6472", fontFamily: "Inter_600SemiBold", fontSize: 13 },
+  viewTabTextActive: { color: "#FFFFFF", fontFamily: "Inter_700Bold" },
+  simBanner: { backgroundColor: "#FDE8EF", borderRadius: 10, padding: 12, marginBottom: 16 },
+  simBannerText: { color: "#C10E48", fontSize: 12.5, fontFamily: "Inter_500Medium", lineHeight: 18 },
+  detailCard: { backgroundColor: "#FFFFFF", borderWidth: 1.5, borderColor: "#EC1257", borderRadius: 14, padding: 18, marginBottom: 16, gap: 6 },
 });

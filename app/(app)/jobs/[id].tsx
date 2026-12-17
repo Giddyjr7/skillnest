@@ -14,6 +14,7 @@ import {
   closeJob,
   getJob,
   listJobProposals,
+  listMyOrders,
   listMyProposals,
   publishJob,
   rejectProposal,
@@ -54,6 +55,7 @@ export default function JobDetailsScreen() {
   const [job, setJob] = useState<BackendJob | null>(null);
   const [proposals, setProposals] = useState<BackendProposal[]>([]);
   const [myProposal, setMyProposal] = useState<BackendProposal | null>(null);
+  const [linkedOrderId, setLinkedOrderId] = useState<string | null>(null);
   const [proposalTotal, setProposalTotal] = useState(0);
   const [proposalPage, setProposalPage] = useState(1);
   const [proposalPages, setProposalPages] = useState(0);
@@ -77,6 +79,13 @@ export default function JobDetailsScreen() {
         setProposals(response.items);
         setProposalTotal(response.pagination.totalItems);
         setProposalPages(response.pagination.totalPages);
+        if (loadedJob.status === "IN_PROGRESS" || loadedJob.status === "COMPLETED") {
+          const ordersRes = await listMyOrders({ page: 1, pageSize: 100 });
+          const matchedOrder = ordersRes.items.find((o) => o.jobId === loadedJob.id);
+          setLinkedOrderId(matchedOrder?.id ?? null);
+        } else {
+          setLinkedOrderId(null);
+        }
       } else {
         const firstPage = await listMyProposals({ page: 1, pageSize: 100 });
         let ownProposal = firstPage.items.find((proposal) => proposal.jobId === id) ?? null;
@@ -89,6 +98,13 @@ export default function JobDetailsScreen() {
           ownProposal = response.items.find((proposal) => proposal.jobId === id) ?? null;
         }
         setMyProposal(ownProposal);
+        if (ownProposal?.status === "ACCEPTED") {
+          const ordersRes = await listMyOrders({ page: 1, pageSize: 100 });
+          const matchedOrder = ordersRes.items.find((o) => o.proposal.id === ownProposal.id);
+          setLinkedOrderId(matchedOrder?.id ?? null);
+        } else {
+          setLinkedOrderId(null);
+        }
       }
     } catch (requestError) {
       if (requestError instanceof SessionExpiredError) {
@@ -202,6 +218,33 @@ export default function JobDetailsScreen() {
           ))}
         </View>
         <Text style={styles.meta}>Status: {titleCase(job.status)}</Text>
+        {job.milestones.length > 0 && (
+          <View style={styles.milestonesBox}>
+            <Text style={styles.milestonesTitle}>
+              Milestones ({job.milestones.length})
+            </Text>
+            {job.milestones
+              .slice()
+              .sort((a, b) => a.position - b.position)
+              .map((milestone) => (
+                <View key={milestone.id} style={styles.milestoneRow}>
+                  <View style={styles.milestoneInfo}>
+                    <Text style={styles.milestoneName}>
+                      {milestone.position}. {milestone.title}
+                    </Text>
+                    {!!milestone.description && (
+                      <Text style={styles.milestoneDesc}>
+                        {milestone.description}
+                      </Text>
+                    )}
+                  </View>
+                  <Text style={styles.milestoneAmount}>
+                    {money(milestone.amount)}
+                  </Text>
+                </View>
+              ))}
+          </View>
+        )}
       </View>
 
       {error && <Text style={styles.error}>{error}</Text>}
@@ -249,6 +292,19 @@ export default function JobDetailsScreen() {
               <Text style={styles.meta}>
                 {proposal.estimatedDeliveryDays} day delivery · {titleCase(proposal.status)}
               </Text>
+              {proposal.status === "ACCEPTED" && (
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.primaryButton}
+                  onPress={() =>
+                    router.push(
+                      (linkedOrderId ? `/orders/${linkedOrderId}` : "/orders") as never,
+                    )
+                  }
+                >
+                  <Text style={styles.primaryButtonText}>View Order</Text>
+                </Pressable>
+              )}
               {proposal.status === "PENDING" && job.status === "OPEN" && (
                 <View style={styles.actions}>
                   <Pressable
@@ -309,9 +365,24 @@ export default function JobDetailsScreen() {
                   <Text style={styles.secondaryButtonText}>Withdraw proposal</Text>
                 </Pressable>
               )}
+              {myProposal.status === "ACCEPTED" && (
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.primaryButton}
+                  onPress={() =>
+                    router.push(
+                      (linkedOrderId ? `/orders/${linkedOrderId}` : "/orders") as never,
+                    )
+                  }
+                >
+                  <Text style={styles.primaryButtonText}>View Order</Text>
+                </Pressable>
+              )}
             </View>
           ) : job.status !== "OPEN" ? (
-            <Text style={styles.muted}>This job is not accepting proposals.</Text>
+            <Text style={styles.muted}>
+              This job is {titleCase(job.status).toLowerCase()} and is not accepting proposals.
+            </Text>
           ) : (
             <>
               <TextInput
@@ -389,4 +460,41 @@ const styles = StyleSheet.create({
   muted: { color: "#5B6472", fontSize: 14, textAlign: "center" },
   error: { color: "#B42318", fontSize: 13, marginBottom: 12 },
   link: { color: "#EC1257", fontFamily: "Inter_700Bold" },
+  milestonesBox: {
+    marginTop: 16,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: "#E7E9F1",
+    gap: 8,
+  },
+  milestonesTitle: {
+    color: "#10172A",
+    fontSize: 14,
+    fontFamily: "Manrope_700Bold",
+  },
+  milestoneRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    gap: 12,
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: "#F6F7FB",
+  },
+  milestoneInfo: { flex: 1, minWidth: 0 },
+  milestoneName: {
+    color: "#10172A",
+    fontSize: 13.5,
+    fontFamily: "Inter_600SemiBold",
+  },
+  milestoneDesc: {
+    color: "#5B6472",
+    fontSize: 12,
+    marginTop: 2,
+  },
+  milestoneAmount: {
+    color: "#10172A",
+    fontSize: 13.5,
+    fontFamily: "Manrope_700Bold",
+  },
 });

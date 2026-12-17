@@ -9,6 +9,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useRouter } from "expo-router";
 import { browseJobs, ApiError, SessionExpiredError } from "../../services/api";
 import type {
   BrowseJob,
@@ -72,6 +73,7 @@ function parseSkills(value: string): string[] {
 }
 
 export function FreelancerJobMarketplace() {
+  const router = useRouter();
   const { user, logout } = useUser();
   const [category, setCategory] = useState("");
   const [skillsInput, setSkillsInput] = useState("");
@@ -495,13 +497,28 @@ export function FreelancerJobMarketplace() {
                     </Text>
                   </View>
                 ))}
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => setSelectedJob(null)}
-                  style={[styles.primaryButton, styles.modalCloseButton]}
-                >
-                  <Text style={styles.primaryButtonText}>Close</Text>
-                </Pressable>
+                <View style={styles.modalActions}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setSelectedJob(null)}
+                    style={[styles.secondaryButton, styles.modalActionButton]}
+                  >
+                    <Text style={styles.secondaryButtonText}>Close</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      const jobId = selectedJob.id;
+                      setSelectedJob(null);
+                      router.push(`/jobs/${jobId}` as never);
+                    }}
+                    style={[styles.primaryButton, styles.modalActionButton]}
+                  >
+                    <Text style={styles.primaryButtonText}>
+                      View & Submit Proposal
+                    </Text>
+                  </Pressable>
+                </View>
               </ScrollView>
             </View>
           )}
@@ -818,7 +835,14 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#E7E9F1",
   },
-  modalCloseButton: {
+  modalActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
     marginTop: 22,
+  },
+  modalActionButton: {
+    flex: 1,
+    minWidth: 140,
   },
 });

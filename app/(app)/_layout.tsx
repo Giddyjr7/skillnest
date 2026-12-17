@@ -43,8 +43,9 @@ export default function AppLayout() {
     return <Redirect href="/(auth)/login" />;
   }
   if (
-    pathname.startsWith("/orders/checkout") ||
-    pathname.startsWith("/orders/confirmation")
+    user.role === "FREELANCER" &&
+    (pathname.startsWith("/orders/checkout") ||
+      pathname.startsWith("/orders/confirmation"))
   ) {
     return <Redirect href="/orders" />;
   }
@@ -52,7 +53,8 @@ export default function AppLayout() {
     (user.role === "CLIENT" &&
       (pathname === "/my-gigs" ||
         pathname.startsWith("/gigs/") ||
-        pathname === "/proposals")) ||
+        pathname === "/proposals" ||
+        pathname.startsWith("/proposals/"))) ||
     (user.role === "FREELANCER" &&
       (pathname === "/browse" ||
         pathname.startsWith("/talent/") ||
@@ -158,13 +160,19 @@ export default function AppLayout() {
           }}
         />
         <Tabs.Screen
-          name="proposals"
+          name="proposals/index"
           options={{
             title: "Proposals",
             href: user.role === "FREELANCER" ? undefined : null,
             tabBarIcon: ({ color }) => (
               <AppIcon name="document-text-outline" size={20} color={color} />
             ),
+          }}
+        />
+        <Tabs.Screen
+          name="proposals/[id]"
+          options={{
+            href: null,
           }}
         />
         <Tabs.Screen

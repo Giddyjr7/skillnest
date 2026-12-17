@@ -119,7 +119,7 @@ export function LatestJobsPreview() {
             <Pressable
               accessibilityRole="button"
               key={job.id}
-              onPress={() => router.push("/(app)/jobs")}
+              onPress={() => router.push(`/jobs/${job.id}` as never)}
               className="bg-white border border-border rounded-[16px] p-[22px] w-[280px]"
             >
               <View className="self-start bg-pink-tint px-2.5 py-1 rounded-full mb-3">

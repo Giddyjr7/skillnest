@@ -1,120 +1,302 @@
-import React from 'react';
-import { View, Text, ScrollView, Pressable, StyleSheet } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import {
+  ApiError,
+  getOrder,
+  getOrderEscrows,
+  getPayment,
+  SessionExpiredError,
+} from "../../../src/services/api";
+import type {
+  BackendOrder,
+  OrderEscrowResponse,
+  SimulatedPaymentSummary,
+} from "../../../src/services/apiTypes";
+import { useUser } from "../../../src/context/UserContext";
+
+function money(value: string | undefined, currency = "USD"): string {
+  const amount = Number(value);
+  return Number.isFinite(amount)
+    ? new Intl.NumberFormat(undefined, {
+        style: "currency",
+        currency,
+        maximumFractionDigits: 2,
+      }).format(amount)
+    : "$0.00";
+}
 
 export default function PaymentConfirmationScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ orderId?: string; title?: string; total?: string }>();
+  const { orderId, paymentId } = useLocalSearchParams<{
+    orderId?: string;
+    paymentId?: string;
+  }>();
+  const { user, logout } = useUser();
 
-  const orderId = params.orderId || 'SN-4822';
-  const title = params.title || 'Complete brand identity & logo system';
-  const total = params.total ? `$${parseFloat(params.total).toLocaleString()}` : '$1,050';
+  const [order, setOrder] = useState<BackendOrder | null>(null);
+  const [payment, setPayment] = useState<SimulatedPaymentSummary | null>(null);
+  const [escrowData, setEscrowData] = useState<OrderEscrowResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (user.role !== "CLIENT" || !orderId) {
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    setLoading(true);
+    setError(null);
+    void Promise.all([
+      getOrder(orderId),
+      getOrderEscrows(orderId),
+      paymentId ? getPayment(paymentId) : Promise.resolve(null),
+    ])
+      .then(([loadedOrder, loadedEscrows, loadedPayment]) => {
+        if (!active) return;
+        setOrder(loadedOrder);
+        setEscrowData(loadedEscrows);
+        setPayment(loadedPayment);
+      })
+      .catch(async (requestError: unknown) => {
+        if (!active) return;
+        if (requestError instanceof SessionExpiredError) {
+          await logout();
+          return;
+        }
+        setError(
+          requestError instanceof ApiError
+            ? requestError.message
+            : requestError instanceof Error
+              ? requestError.message
+              : "Could not load simulated payment confirmation.",
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [logout, orderId, paymentId, user.role]);
+
+  if (user.role !== "CLIENT") {
+    return <Redirect href="/orders" />;
+  }
+
+  if (!orderId) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.title}>No Order Specified</Text>
+        <Text style={styles.subtitle}>
+          Return to My Orders to view your simulated funding status.
+        </Text>
+        <Pressable
+          style={styles.btnPink}
+          onPress={() => router.replace("/orders")}
+        >
+          <Text style={styles.btnPinkText}>Back to My Orders</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator color="#EC1257" />
+        <Text style={styles.subtitle}>Verifying simulated funding…</Text>
+      </View>
+    );
+  }
+
+  if (error || !order) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.title}>Unable to Load Confirmation</Text>
+        <Text style={styles.subtitle}>
+          {error || "Order details could not be retrieved."}
+        </Text>
+        <Pressable
+          style={styles.btnPink}
+          onPress={() => router.replace("/orders")}
+        >
+          <Text style={styles.btnPinkText}>Back to My Orders</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  const activeEscrow = escrowData?.active ?? null;
+  const amountText = money(
+    payment?.amount ?? activeEscrow?.amountHeld ?? order.proposal.bidAmount,
+    payment?.currency ?? activeEscrow?.currency ?? "USD",
+  );
 
   return (
-    <ScrollView className="flex-1 bg-bg-alt" contentContainerStyle={{ paddingBottom: 64 }}>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.scrollContent}>
       <View style={styles.confirmWrap}>
-        
-        {/* Checkmark Circle */}
         <View style={styles.confirmCheck}>
           <Text style={styles.checkText}>✓</Text>
         </View>
 
-        {/* Header & Subtitle */}
-        <Text style={styles.title}>Payment Successful</Text>
-        <Text style={styles.subtitle}>
-          {total} has been placed in escrow for <Text style={{ fontFamily: 'Inter_700Bold' }}>{title}</Text>.
-        </Text>
-        <Text style={styles.confirmId}>Order ID: {orderId}</Text>
-
-        {/* Buttons */}
-        <View style={styles.confirmActions}>
-          <Pressable style={styles.btnOutline} onPress={() => router.push('/home')}>
-            <Text style={styles.btnOutlineText}>Back to Discover</Text>
-          </Pressable>
-
-          <Pressable style={styles.btnPink} onPress={() => router.push(`/orders/${orderId}` as any)}>
-            <Text style={styles.btnPinkText}>View Order</Text>
-          </Pressable>
+        <View style={styles.simPill}>
+          <Text style={styles.simPillText}>SIMULATED PAYMENT RECORDED</Text>
         </View>
 
+        <Text style={styles.title}>Simulated Escrow Funded</Text>
+        <Text style={styles.subtitle}>
+          A simulated funding hold of <Text style={styles.bold}>{amountText}</Text>{" "}
+          was recorded for <Text style={styles.bold}>{order.job.title}</Text>. No
+          real money was transferred.
+        </Text>
+
+        <View style={styles.metaCard}>
+          <Text style={styles.metaLine}>Order ID: {order.id}</Text>
+          {payment && (
+            <Text style={styles.metaLine}>
+              Payment Ref: {payment.reference} ({payment.status})
+            </Text>
+          )}
+          {activeEscrow && (
+            <Text style={styles.metaLine}>
+              Escrow Status: {activeEscrow.status}
+            </Text>
+          )}
+        </View>
+
+        <View style={styles.confirmActions}>
+          <Pressable
+            style={styles.btnOutline}
+            onPress={() => router.push("/orders")}
+          >
+            <Text style={styles.btnOutlineText}>Back to My Orders</Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.btnPink}
+            onPress={() => router.push(`/orders/${order.id}` as never)}
+          >
+            <Text style={styles.btnPinkText}>View Order & Start Agreement</Text>
+          </Pressable>
+        </View>
       </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: "#F6F7FB" },
+  scrollContent: { paddingBottom: 64 },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+    gap: 14,
+  },
   confirmWrap: {
-    maxWidth: 480,
-    width: '100%',
-    alignSelf: 'center',
-    alignItems: 'center',
-    textAlign: 'center',
-    marginTop: 80,
+    maxWidth: 520,
+    width: "100%",
+    alignSelf: "center",
+    alignItems: "center",
+    marginTop: 64,
     paddingHorizontal: 24,
   },
   confirmCheck: {
     width: 76,
     height: 76,
     borderRadius: 38,
-    backgroundColor: '#17A34A',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 24,
+    backgroundColor: "#17A34A",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 18,
   },
   checkText: {
-    color: '#FFFFFF',
+    color: "#FFFFFF",
     fontSize: 34,
-    fontFamily: 'Inter_800ExtraBold',
+    fontFamily: "Inter_700Bold",
+  },
+  simPill: {
+    backgroundColor: "#FDE8EF",
+    borderRadius: 99,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    marginBottom: 12,
+  },
+  simPillText: {
+    color: "#C10E48",
+    fontSize: 11,
+    fontFamily: "Inter_700Bold",
+    letterSpacing: 0.5,
   },
   title: {
     fontSize: 26,
-    fontFamily: 'Manrope_800ExtraBold',
-    color: '#10172A',
-    marginBottom: 12,
-    textAlign: 'center',
+    fontFamily: "Manrope_800ExtraBold",
+    color: "#10172A",
+    marginBottom: 10,
+    textAlign: "center",
   },
   subtitle: {
-    fontSize: 15,
-    color: '#5B6472',
-    fontFamily: 'Inter_400Regular',
-    textAlign: 'center',
+    fontSize: 14.5,
+    color: "#5B6472",
+    fontFamily: "Inter_400Regular",
+    textAlign: "center",
     lineHeight: 22,
-    marginBottom: 8,
+    marginBottom: 18,
   },
-  confirmId: {
-    fontSize: 13,
-    color: '#93A0B4',
-    fontFamily: 'Inter_500Medium',
-    marginBottom: 32,
+  bold: { fontFamily: "Inter_700Bold", color: "#10172A" },
+  metaCard: {
+    width: "100%",
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E7E9F1",
+    borderRadius: 12,
+    padding: 16,
+    gap: 6,
+    marginBottom: 24,
+  },
+  metaLine: {
+    fontSize: 12.5,
+    color: "#5B6472",
+    fontFamily: "Inter_500Medium",
   },
   confirmActions: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 12,
-    justifyContent: 'center',
-    flexWrap: 'wrap',
+    justifyContent: "center",
+    flexWrap: "wrap",
   },
   btnOutline: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: "#FFFFFF",
     borderWidth: 1.5,
-    borderColor: '#E7E9F1',
+    borderColor: "#E7E9F1",
     paddingVertical: 12,
-    paddingHorizontal: 22,
+    paddingHorizontal: 20,
     borderRadius: 10,
   },
   btnOutlineText: {
     fontSize: 14,
-    fontFamily: 'Inter_700Bold',
-    color: '#10172A',
+    fontFamily: "Inter_700Bold",
+    color: "#10172A",
   },
   btnPink: {
-    backgroundColor: '#EC1257',
+    backgroundColor: "#EC1257",
     paddingVertical: 12,
-    paddingHorizontal: 22,
+    paddingHorizontal: 20,
     borderRadius: 10,
   },
   btnPinkText: {
     fontSize: 14,
-    fontFamily: 'Inter_700Bold',
-    color: '#FFFFFF',
+    fontFamily: "Inter_700Bold",
+    color: "#FFFFFF",
   },
 });
