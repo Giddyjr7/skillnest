@@ -249,7 +249,7 @@ export function BrandMark({
   return (
     <View className="flex-row items-center gap-3">
       <Image
-        source={require('../../../assets/logo.png')}
+        source={require('../../../assets/navonext-logo-black.png')}
         style={{ width: 125, height: 38, resizeMode: 'contain' }}
       />
     </View>

@@ -23,7 +23,7 @@ export default function AdminLoginScreen() {
     <ScrollView contentContainerStyle={styles.container} bounces={false}>
       <View style={styles.card}>
         <Image
-          source={require('../../assets/logo.png')}
+          source={require('../../assets/navonext-logo-black.png')}
           style={{ width: 135, height: 40, resizeMode: 'contain', alignSelf: 'center', marginBottom: 16 }}
         />
 

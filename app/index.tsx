@@ -47,7 +47,7 @@ export default function LandingPage() {
           {/* Logo */}
           <View className="flex-row items-center gap-2">
             <Image
-              source={require('../assets/logo.png')}
+              source={require('../assets/navonext-logo-black.png')}
               style={{ width: 120, height: 35, resizeMode: 'contain' }}
             />
           </View>
@@ -66,7 +66,7 @@ export default function LandingPage() {
               <Text className="font-bold text-[15px] text-ink">Log in</Text>
             </Link>
             <Link href="/signup" asChild>
-              <Button title="Get Started →" onPress={() => {}} />
+              <Button title="Get Started →" onPress={() => { }} />
             </Link>
           </View>
 
@@ -87,7 +87,7 @@ export default function LandingPage() {
               <Text className="font-bold text-[15px] text-ink">Log in</Text>
             </Link>
             <Link href="/signup" asChild>
-              <Button title="Get Started →" onPress={() => {}} className="mt-2" />
+              <Button title="Get Started →" onPress={() => { }} className="mt-2" />
             </Link>
           </View>
         )}
@@ -109,8 +109,8 @@ export default function LandingPage() {
               NavoNext connects vetted freelancers with clients through milestone escrow — work gets delivered, funds move safely, and nobody chases an invoice.
             </Text>
             <View className="flex-row flex-wrap gap-3.5 mb-7">
-              <Button title="Post a Job →" onPress={() => {}} />
-              <Button title="Browse Talent" variant="outline" onPress={() => {}} />
+              <Button title="Post a Job →" onPress={() => { }} />
+              <Button title="Browse Talent" variant="outline" onPress={() => { }} />
             </View>
             <View className="flex-row flex-wrap gap-6 text-[14px] font-semibold text-gray-body">
               <Text className="text-gray-body"><Text className="text-green font-extrabold">✓</Text> Milestone escrow</Text>
@@ -120,7 +120,7 @@ export default function LandingPage() {
           </View>
 
           {/* Hero Visual */}
-          <HeroVisual 
+          <HeroVisual
             variant="talent"
             topPillText="Verified"
             topPillIcon="verified"
@@ -165,22 +165,22 @@ export default function LandingPage() {
             <Text className="text-[17px] text-gray-body text-center">No guesswork, no chasing invoices — just a clear path from posting to payment.</Text>
           </View>
           <View className="flex-col md:flex-row gap-6">
-            <ProcessCard 
-              number="01" 
-              icon="document-text-outline" 
-              title="Post or Browse" 
+            <ProcessCard
+              number="01"
+              icon="document-text-outline"
+              title="Post or Browse"
               description="Describe the job you need done, or explore ready-made gigs from vetted specialists across every category."
             />
-            <ProcessCard 
-              number="02" 
-              icon="cash-outline" 
-              title="Fund the Milestone" 
+            <ProcessCard
+              number="02"
+              icon="cash-outline"
+              title="Fund the Milestone"
               description="Break the budget into stages. Funds sit in escrow — not with us, not with the freelancer — until you approve."
             />
-            <ProcessCard 
-              number="03" 
-              icon="checkmark-circle-outline" 
-              title="Approve & Release" 
+            <ProcessCard
+              number="03"
+              icon="checkmark-circle-outline"
+              title="Approve & Release"
               description="Review each delivery against the brief. Payment releases the moment you're satisfied, milestone by milestone."
             />
           </View>
@@ -194,38 +194,38 @@ export default function LandingPage() {
               <Text className="font-manrope font-extrabold text-[38px] text-ink mb-3.5 text-center">Building the Future of Freelance Work</Text>
               <Text className="text-[17px] text-gray-body text-center">Here's what's coming next as we grow the platform with our community.</Text>
             </View>
-            
+
             <View className="relative">
               {/* Timeline Line */}
               <View className="absolute top-0 bottom-0 left-[22px] md:left-1/2 w-0.5 bg-border -translate-x-1/2 z-0" />
               <View className="absolute top-0 h-[26%] left-[22px] md:left-1/2 w-0.5 bg-pink -translate-x-1/2 z-0" />
 
-              <RoadmapItem 
-                quarter="Q4 2026" 
-                title="Video Portfolios" 
-                description="Freelancers showcase real work through short video reels alongside images — not just static thumbnails." 
-                status="active" 
+              <RoadmapItem
+                quarter="Q4 2026"
+                title="Video Portfolios"
+                description="Freelancers showcase real work through short video reels alongside images — not just static thumbnails."
+                status="active"
                 align="left"
               />
-              <RoadmapItem 
-                quarter="Q1 2027" 
-                title="Smart Talent Matching" 
-                description="Post a job and get freelancer recommendations ranked by skill fit, budget, and availability — instantly." 
-                status="past" 
+              <RoadmapItem
+                quarter="Q1 2027"
+                title="Smart Talent Matching"
+                description="Post a job and get freelancer recommendations ranked by skill fit, budget, and availability — instantly."
+                status="past"
                 align="right"
               />
-              <RoadmapItem 
-                quarter="Q2 2027" 
-                title="Native Mobile Apps" 
-                description="iOS and Android apps so freelancers can manage gigs, chat with clients, and get paid from anywhere." 
-                status="future" 
+              <RoadmapItem
+                quarter="Q2 2027"
+                title="Native Mobile Apps"
+                description="iOS and Android apps so freelancers can manage gigs, chat with clients, and get paid from anywhere."
+                status="future"
                 align="left"
               />
-              <RoadmapItem 
-                quarter="Q3 2027" 
-                title="Team Accounts" 
-                description="Agencies manage multiple freelancers and shared billing under one workspace, with role-based access." 
-                status="future" 
+              <RoadmapItem
+                quarter="Q3 2027"
+                title="Team Accounts"
+                description="Agencies manage multiple freelancers and shared billing under one workspace, with role-based access."
+                status="future"
                 align="right"
               />
             </View>
@@ -276,14 +276,14 @@ export default function LandingPage() {
               <Text className="text-[17px] text-gray-body text-center">Start free. Upgrade when unlimited applications and priority ranking start paying for themselves.</Text>
             </View>
             <View className="flex-col md:flex-row items-stretch gap-6">
-              <PricingCard 
+              <PricingCard
                 title="Free"
                 subtitle="Perfect for getting started."
                 price="$0"
                 features={['Post & apply to gigs', 'Standard search ranking', 'Escrow-protected orders', 'Ads shown between sessions']}
                 buttonText="Get Started"
               />
-              <PricingCard 
+              <PricingCard
                 title="Premium Monthly"
                 subtitle="For freelancers ready to scale."
                 price="$5"
@@ -292,7 +292,7 @@ export default function LandingPage() {
                 features={['Unlimited job applications', 'No advertisements', 'Higher ranking priority', 'Gig visibility boosts', 'Premium profile badge']}
                 buttonText="Go Premium"
               />
-              <PricingCard 
+              <PricingCard
                 title="Premium Quarterly"
                 subtitle="Save with quarterly billing."
                 price="$12.99"
@@ -311,24 +311,24 @@ export default function LandingPage() {
             <Text className="font-manrope font-extrabold text-[38px] text-ink mb-3.5 text-center">Frequently Asked Questions</Text>
           </View>
           <View className="max-w-[760px] mx-auto w-full">
-            <FAQItem 
+            <FAQItem
               isFirst
               question="How does escrow protect my payment?"
               answer="When a milestone is funded, money moves into a secure escrow account — not to the freelancer and not to NavoNext. It only releases once you review and approve the delivered work."
             />
-            <FAQItem 
+            <FAQItem
               question="What happens if there's a dispute?"
               answer="Either side can open a dispute on a milestone. Funds stay frozen while a mediator reviews the evidence submitted by both parties before releasing or refunding."
             />
-            <FAQItem 
+            <FAQItem
               question="How much does NavoNext charge?"
               answer="NavoNext takes a small commission on completed transactions. Freelancers can also opt into a Premium plan for unlimited applications and higher visibility."
             />
-            <FAQItem 
+            <FAQItem
               question="Can I hire freelancers from anywhere?"
               answer="Yes — NavoNext is a global marketplace. You can filter talent by location, or set your job to remote-only if location doesn't matter."
             />
-            <FAQItem 
+            <FAQItem
               question="What if I'm not satisfied with the delivery?"
               answer="You can request revisions within the scope agreed upfront, or open a dispute if the delivery doesn't match what was promised in the milestone."
             />
@@ -362,7 +362,7 @@ export default function LandingPage() {
               <View className="flex-[1.4]">
                 <View className="flex-row items-center gap-2 mb-3.5">
                   <Image
-                    source={require('../assets/logo.png')}
+                    source={require('../assets/navonext-logo-white.png')}
                     style={{ width: 125, height: 36, resizeMode: 'contain' }}
                   />
                 </View>
