@@ -239,7 +239,10 @@ export type AdminPermission =
   | "ANALYTICS_VIEW"
   | "AUDIT_VIEW"
   | "VERIFICATION_REVIEW"
-  | "MODERATION_MANAGE";
+  | "MODERATION_MANAGE"
+  | "ORDER_VIEW"
+  | "DISPUTE_RESOLVE"
+  | "FINANCE_VIEW";
 
 export interface AdminUserIdentity {
   id: string;
@@ -540,4 +543,85 @@ export interface MyVerificationResponse {
   currentStatus: "PENDING" | "APPROVED" | "REJECTED" | null;
   latestSubmission: MyVerificationSubmission | null;
   history: MyVerificationSubmission[];
+}
+
+export interface AdminOrderSummary {
+  id: string;
+  status: "AWAITING_FUNDING" | "IN_PROGRESS" | "COMPLETED";
+  jobTitle: string;
+  client: { id: string; email: string };
+  freelancer: { id: string; email: string };
+  milestoneCount: number;
+  disputeCount: number;
+  startedAt: string | null;
+  completedAt: string | null;
+  createdAt: string;
+}
+
+export interface AdminOrdersResponse {
+  data: AdminOrderSummary[];
+  pagination: AdminPaginationMeta;
+}
+
+export interface AdminOrderDetailsResponse extends AdminOrderSummary {
+  milestones: {
+    id: string;
+    title: string;
+    amountCents: number;
+    status: string;
+    createdAt: string;
+  }[];
+  escrows: { id: string; status: string; amountHeldCents: number }[];
+  activities: { id: string; type: string; createdAt: string }[];
+}
+
+export interface AdminDisputeSummary {
+  id: string;
+  orderId: string;
+  orderStatus: string;
+  jobTitle: string;
+  client: { id: string; email: string };
+  freelancer: { id: string; email: string };
+  openedBy: { id: string; email: string };
+  resolvedBy: { id: string; email: string } | null;
+  reason: string;
+  status: "OPEN" | "RESOLVED_CLIENT" | "RESOLVED_FREELANCER" | "DISMISSED";
+  resolutionNote: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+}
+
+export interface AdminDisputesResponse {
+  data: AdminDisputeSummary[];
+  pagination: AdminPaginationMeta;
+}
+
+export interface AdminFinanceTransactionsResponse {
+  simulated: true;
+  summary: {
+    simulatedEscrowHeldCents: number;
+    simulatedEscrowReleasedCents: number;
+    simulatedEscrowRefundedCents: number;
+    platformRevenueCents: number | null;
+  };
+  data: {
+    id: string;
+    orderId: string;
+    type: "PAYMENT_FUNDING" | "ESCROW_RELEASE" | "ESCROW_REFUND";
+    status: "SUCCEEDED" | "FAILED";
+    amountCents: number;
+    createdAt: string;
+  }[];
+  pagination: AdminPaginationMeta;
+}
+
+export interface OrderDisputeItem {
+  id: string;
+  orderId: string;
+  reason: string;
+  status: "OPEN" | "RESOLVED_CLIENT" | "RESOLVED_FREELANCER" | "DISMISSED";
+  resolutionNote: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+  openedBy?: { id: string; email: string };
 }

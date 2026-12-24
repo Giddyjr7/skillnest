@@ -39,19 +39,22 @@ import { AdminUsersView } from '../../src/components/admin/AdminUsersView';
 import { AdminAuditLogsView } from '../../src/components/admin/AdminAuditLogsView';
 import { AdminApprovalsView } from '../../src/components/admin/AdminApprovalsView';
 import { AdminModerationView } from '../../src/components/admin/AdminModerationView';
+import { AdminOrdersView } from '../../src/components/admin/AdminOrdersView';
+import { AdminDisputesView } from '../../src/components/admin/AdminDisputesView';
+import { AdminFinanceView } from '../../src/components/admin/AdminFinanceView';
 import { AppIcon, type AppIconName } from '../../src/components/AppIcon';
 
-type AdminTab = 'dashboard' | 'users' | 'audit-logs' | 'approvals' | 'disputes' | 'transactions' | 'revenue' | 'moderation';
+type AdminTab = 'dashboard' | 'users' | 'orders' | 'audit-logs' | 'approvals' | 'disputes' | 'transactions' | 'revenue' | 'moderation';
 
 const ADMIN_TABS: { id: AdminTab; label: string; icon: AppIconName }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: 'stats-chart-outline' },
   { id: 'users', label: 'Users', icon: 'people-outline' },
-  { id: 'audit-logs', label: 'Audit Logs', icon: 'document-text-outline' },
+  { id: 'orders', label: 'Orders', icon: 'briefcase-outline' },
   { id: 'approvals', label: 'Approvals', icon: 'checkmark-circle-outline' },
   { id: 'disputes', label: 'Disputes', icon: 'warning-outline' },
-  { id: 'transactions', label: 'Transactions', icon: 'card-outline' },
-  { id: 'revenue', label: 'Revenue', icon: 'trending-up-outline' },
+  { id: 'transactions', label: 'Finance (Sim)', icon: 'card-outline' },
   { id: 'moderation', label: 'Moderation', icon: 'flag-outline' },
+  { id: 'audit-logs', label: 'Audit Logs', icon: 'document-text-outline' },
 ];
 
 export default function AdminDashboardScreen() {
@@ -262,8 +265,11 @@ export default function AdminDashboardScreen() {
         >
           {ADMIN_TABS.filter((tab) => {
             if (tab.id === 'users') return hasPermission('USER_VIEW');
+            if (tab.id === 'orders') return hasPermission('ORDER_VIEW');
             if (tab.id === 'audit-logs') return hasPermission('AUDIT_VIEW');
             if (tab.id === 'approvals') return hasPermission('VERIFICATION_REVIEW');
+            if (tab.id === 'disputes') return hasPermission('DISPUTE_RESOLVE');
+            if (tab.id === 'transactions') return hasPermission('FINANCE_VIEW');
             if (tab.id === 'moderation') return hasPermission('MODERATION_MANAGE');
             return true;
           }).map((tab) => {
@@ -337,6 +343,21 @@ export default function AdminDashboardScreen() {
         {/* VIEW 2B: AUDIT LOGS (LIVE) */}
         {activeTab === 'audit-logs' && hasPermission('AUDIT_VIEW') && (
           <AdminAuditLogsView />
+        )}
+
+        {/* VIEW 2B: ORDERS (LIVE) */}
+        {activeTab === 'orders' && hasPermission('ORDER_VIEW') && (
+          <AdminOrdersView />
+        )}
+
+        {/* VIEW 2C: DISPUTES (LIVE) */}
+        {activeTab === 'disputes' && hasPermission('DISPUTE_RESOLVE') && (
+          <AdminDisputesView />
+        )}
+
+        {/* VIEW 2D: SIMULATED FINANCE (LIVE) */}
+        {activeTab === 'transactions' && hasPermission('FINANCE_VIEW') && (
+          <AdminFinanceView />
         )}
 
         {/* VIEW 3: FREELANCER APPROVALS (LIVE) */}

@@ -958,3 +958,83 @@ export async function submitMyVerification(
     },
   );
 }
+
+export async function getAdminOrders(params: {
+  page?: number;
+  limit?: number;
+  search?: string;
+  status?: string;
+}): Promise<import("./apiTypes").AdminOrdersResponse> {
+  const qs = new URLSearchParams();
+  if (params.page) qs.set("page", String(params.page));
+  if (params.limit) qs.set("limit", String(params.limit));
+  if (params.search?.trim()) qs.set("search", params.search.trim());
+  if (params.status && params.status !== "ALL") qs.set("status", params.status);
+  const query = qs.toString();
+  return request(`/admin/orders${query ? `?${query}` : ""}`, { authenticated: true });
+}
+
+export async function getAdminOrderDetails(
+  orderId: string,
+): Promise<import("./apiTypes").AdminOrderDetailsResponse> {
+  return request(`/admin/orders/${orderId}`, { authenticated: true });
+}
+
+export async function getAdminDisputes(params: {
+  page?: number;
+  limit?: number;
+  status?: string;
+}): Promise<import("./apiTypes").AdminDisputesResponse> {
+  const qs = new URLSearchParams();
+  if (params.page) qs.set("page", String(params.page));
+  if (params.limit) qs.set("limit", String(params.limit));
+  if (params.status && params.status !== "ALL") qs.set("status", params.status);
+  const query = qs.toString();
+  return request(`/admin/disputes${query ? `?${query}` : ""}`, { authenticated: true });
+}
+
+export async function resolveAdminDispute(
+  disputeId: string,
+  resolution: "RESOLVED_CLIENT" | "RESOLVED_FREELANCER" | "DISMISSED",
+  reason: string,
+): Promise<{ updated: boolean; id: string; resolution: string }> {
+  return request(`/admin/disputes/${disputeId}/resolve`, {
+    method: "PATCH",
+    authenticated: true,
+    body: { resolution, reason },
+  });
+}
+
+export async function getAdminFinanceTransactions(params: {
+  page?: number;
+  limit?: number;
+  type?: string;
+  status?: string;
+}): Promise<import("./apiTypes").AdminFinanceTransactionsResponse> {
+  const qs = new URLSearchParams();
+  if (params.page) qs.set("page", String(params.page));
+  if (params.limit) qs.set("limit", String(params.limit));
+  if (params.type && params.type !== "ALL") qs.set("type", params.type);
+  if (params.status && params.status !== "ALL") qs.set("status", params.status);
+  const query = qs.toString();
+  return request(`/admin/finance/transactions${query ? `?${query}` : ""}`, {
+    authenticated: true,
+  });
+}
+
+export async function getOrderDisputes(
+  orderId: string,
+): Promise<{ data: import("./apiTypes").OrderDisputeItem[] }> {
+  return request(`/orders/${orderId}/disputes`, { authenticated: true });
+}
+
+export async function openOrderDispute(
+  orderId: string,
+  reason: string,
+): Promise<import("./apiTypes").OrderDisputeItem> {
+  return request(`/orders/${orderId}/disputes`, {
+    method: "POST",
+    authenticated: true,
+    body: { reason },
+  });
+}

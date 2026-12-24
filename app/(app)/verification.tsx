@@ -10,7 +10,12 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppIcon } from '../../src/components/AppIcon';
-import { getMyVerification, submitMyVerification } from '../../src/services/api';
+import {
+  ApiError,
+  getMyVerification,
+  SessionExpiredError,
+  submitMyVerification,
+} from '../../src/services/api';
 import type { MyVerificationResponse } from '../../src/services/apiTypes';
 
 export default function MyVerificationScreen() {
@@ -33,9 +38,17 @@ export default function MyVerificationScreen() {
       const res = await getMyVerification();
       setData(res);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Unable to load verification status.',
-      );
+      if (err instanceof SessionExpiredError) {
+        setError('Your session has expired. Please sign in again.');
+      } else if (err instanceof ApiError) {
+        setError(
+          err.status >= 500
+            ? 'The verification service is temporarily unavailable. Please try again.'
+            : err.message,
+        );
+      } else {
+        setError('Network error: unable to reach the server. Please check your connection.');
+      }
     } finally {
       setLoading(false);
     }

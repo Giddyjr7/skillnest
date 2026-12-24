@@ -31,6 +31,7 @@ import type {
 import { ApiError } from "../../../src/services/api";
 import { useUser } from "../../../src/context/UserContext";
 import { SimulatedEscrowCard } from "../../../src/components/orders/SimulatedEscrowCard";
+import { OrderDisputeSection } from "../../../src/components/orders/OrderDisputeSection";
 
 function money(value: string | undefined): string {
   const amount = Number(value);
