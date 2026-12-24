@@ -37,6 +37,8 @@ import {
 import { AdminDashboardView } from '../../src/components/admin/AdminDashboardView';
 import { AdminUsersView } from '../../src/components/admin/AdminUsersView';
 import { AdminAuditLogsView } from '../../src/components/admin/AdminAuditLogsView';
+import { AdminApprovalsView } from '../../src/components/admin/AdminApprovalsView';
+import { AdminModerationView } from '../../src/components/admin/AdminModerationView';
 import { AppIcon, type AppIconName } from '../../src/components/AppIcon';
 
 type AdminTab = 'dashboard' | 'users' | 'audit-logs' | 'approvals' | 'disputes' | 'transactions' | 'revenue' | 'moderation';
@@ -261,6 +263,8 @@ export default function AdminDashboardScreen() {
           {ADMIN_TABS.filter((tab) => {
             if (tab.id === 'users') return hasPermission('USER_VIEW');
             if (tab.id === 'audit-logs') return hasPermission('AUDIT_VIEW');
+            if (tab.id === 'approvals') return hasPermission('VERIFICATION_REVIEW');
+            if (tab.id === 'moderation') return hasPermission('MODERATION_MANAGE');
             return true;
           }).map((tab) => {
             const isActive = activeTab === tab.id;
@@ -335,67 +339,9 @@ export default function AdminDashboardScreen() {
           <AdminAuditLogsView />
         )}
 
-        {/* VIEW 3: FREELANCER APPROVALS */}
-        {activeTab === 'approvals' && (
-          <View>
-            <Text style={styles.pageTitle}>Freelancer Approvals</Text>
-            <Text style={styles.pageSub}>
-              {pendingApprovalsCount} profiles awaiting identity & portfolio review.
-            </Text>
-
-            {approvals.map(item => (
-              <View key={item.id} style={styles.queueCard}>
-                <View style={styles.queueAv}>
-                  <Text style={styles.queueAvText}>{item.avatar}</Text>
-                </View>
-                <View style={styles.queueBody}>
-                  <View style={styles.queueTitleRow}>
-                    <Text style={styles.queueTitle}>{item.name}</Text>
-                    <View
-                      style={
-                        item.status === 'Approved'
-                          ? styles.pillGreen
-                          : item.status === 'Rejected'
-                          ? styles.pillRed
-                          : styles.pillAmber
-                      }
-                    >
-                      <Text
-                        style={
-                          item.status === 'Approved'
-                            ? styles.pillGreenText
-                            : item.status === 'Rejected'
-                            ? styles.pillRedText
-                            : styles.pillAmberText
-                        }
-                      >
-                        {item.status}
-                      </Text>
-                    </View>
-                  </View>
-                  <Text style={styles.queueMeta}>
-                    Applying as: {item.category} · Submitted {item.submittedDaysAgo}
-                  </Text>
-                  <Text style={styles.queueDesc}>{item.description}</Text>
-
-                  {item.status === 'Pending Review' && (
-                    <View style={styles.queueActionRow}>
-                      <TouchableOpacity style={styles.btnViewDoc} onPress={() => setDocModalItem(item)}>
-                        <Text style={styles.btnViewDocText}>View Documents</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.btnApprove} onPress={() => handleApproveFreelancer(item)}>
-                        <Text style={styles.btnApproveText}>Approve</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.btnReject} onPress={() => setRejectModalItem(item)}>
-                        <Text style={styles.btnRejectText}>Reject</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
-                </View>
-                <Text style={styles.queueRightDate}>Submitted{'\n'}{item.submittedDate}</Text>
-              </View>
-            ))}
-          </View>
+        {/* VIEW 3: FREELANCER APPROVALS (LIVE) */}
+        {activeTab === 'approvals' && hasPermission('VERIFICATION_REVIEW') && (
+          <AdminApprovalsView />
         )}
 
         {/* VIEW 4: DISPUTE HANDLING */}
@@ -587,7 +533,10 @@ export default function AdminDashboardScreen() {
           </View>
         )}
 
-        {/* VIEW 7: CONTENT MODERATION */}
+        {/* VIEW 7: CONTENT MODERATION (LIVE) */}
+        {activeTab === 'moderation' && hasPermission('MODERATION_MANAGE') && (
+          <AdminModerationView />
+        )}
         {activeTab === 'moderation' && (
           <View>
             <Text style={styles.pageTitle}>Content Moderation</Text>

@@ -237,7 +237,9 @@ export type AdminPermission =
   | "USER_VIEW"
   | "USER_MANAGE"
   | "ANALYTICS_VIEW"
-  | "AUDIT_VIEW";
+  | "AUDIT_VIEW"
+  | "VERIFICATION_REVIEW"
+  | "MODERATION_MANAGE";
 
 export interface AdminUserIdentity {
   id: string;
@@ -474,4 +476,68 @@ export interface SessionSummary {
   deviceLabel: string | null;
   userAgent: string | null;
   isCurrent: boolean;
+}
+
+export interface AdminVerificationItem {
+  id: string;
+  category: string;
+  summary: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  decisionReason: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  applicant: { id: string; email: string; name: string };
+  reviewedBy: { id: string; email: string } | null;
+}
+
+export interface AdminVerificationsResponse {
+  data: AdminVerificationItem[];
+  pagination: AdminPaginationMeta;
+}
+
+export interface AdminModerationReportItem {
+  id: string;
+  reason: string;
+  details: string | null;
+  status: "OPEN" | "REVIEWED" | "DISMISSED";
+  reviewedAt: string | null;
+  createdAt: string;
+  reporter: { id: string; email: string };
+  reviewedBy: { id: string; email: string } | null;
+  review: {
+    id: string;
+    rating: number;
+    comment: string;
+    moderationStatus: "VISIBLE" | "FLAGGED" | "HIDDEN";
+    reviewer: { id: string; email: string };
+    reviewee: { id: string; email: string };
+    moderationActions: {
+      id: string;
+      action: string;
+      reason: string;
+      createdAt: string;
+      actor: { id: string; email: string } | null;
+    }[];
+  };
+}
+
+export interface AdminModerationReportsResponse {
+  data: AdminModerationReportItem[];
+  pagination: AdminPaginationMeta;
+}
+
+export interface MyVerificationSubmission {
+  id: string;
+  category: string;
+  summary: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  decisionReason: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
+export interface MyVerificationResponse {
+  currentStatus: "PENDING" | "APPROVED" | "REJECTED" | null;
+  latestSubmission: MyVerificationSubmission | null;
+  history: MyVerificationSubmission[];
 }

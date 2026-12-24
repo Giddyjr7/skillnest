@@ -869,3 +869,92 @@ export async function clearCredentials(): Promise<void> {
   clearAccessRefreshTimer();
   await deleteRefreshCredentials();
 }
+
+export async function getAdminVerifications(params: {
+  page?: number;
+  limit?: number;
+  status?: string;
+}): Promise<import("./apiTypes").AdminVerificationsResponse> {
+  const qs = new URLSearchParams();
+  if (params.page) qs.set("page", String(params.page));
+  if (params.limit) qs.set("limit", String(params.limit));
+  if (params.status && params.status !== "ALL") qs.set("status", params.status);
+  const query = qs.toString();
+  return request<import("./apiTypes").AdminVerificationsResponse>(
+    `/admin/verifications${query ? `?${query}` : ""}`,
+    { authenticated: true },
+  );
+}
+
+export async function approveAdminVerification(
+  submissionId: string,
+  reason?: string,
+): Promise<{ updated: boolean; id: string; status: string }> {
+  return request(`/admin/verifications/${submissionId}/approve`, {
+    method: "PATCH",
+    authenticated: true,
+    body: { reason },
+  });
+}
+
+export async function rejectAdminVerification(
+  submissionId: string,
+  reason: string,
+): Promise<{ updated: boolean; id: string; status: string }> {
+  return request(`/admin/verifications/${submissionId}/reject`, {
+    method: "PATCH",
+    authenticated: true,
+    body: { reason },
+  });
+}
+
+export async function getAdminModerationReports(params: {
+  page?: number;
+  limit?: number;
+  status?: string;
+}): Promise<import("./apiTypes").AdminModerationReportsResponse> {
+  const qs = new URLSearchParams();
+  if (params.page) qs.set("page", String(params.page));
+  if (params.limit) qs.set("limit", String(params.limit));
+  if (params.status && params.status !== "ALL") qs.set("status", params.status);
+  const query = qs.toString();
+  return request<import("./apiTypes").AdminModerationReportsResponse>(
+    `/admin/moderation/reports${query ? `?${query}` : ""}`,
+    { authenticated: true },
+  );
+}
+
+export async function moderateAdminReviewReport(
+  reportId: string,
+  action: "DISMISS" | "HIDE_REVIEW" | "RESTORE_REVIEW" | "MARK_REVIEWED",
+  reason: string,
+): Promise<{ updated: boolean; id: string; action: string }> {
+  return request(`/admin/moderation/reports/${reportId}`, {
+    method: "PATCH",
+    authenticated: true,
+    body: { action, reason },
+  });
+}
+
+export async function getMyVerification(): Promise<
+  import("./apiTypes").MyVerificationResponse
+> {
+  return request<import("./apiTypes").MyVerificationResponse>(
+    "/users/me/verification",
+    { authenticated: true },
+  );
+}
+
+export async function submitMyVerification(
+  category: string,
+  summary: string,
+): Promise<import("./apiTypes").MyVerificationSubmission> {
+  return request<import("./apiTypes").MyVerificationSubmission>(
+    "/users/me/verification",
+    {
+      method: "POST",
+      authenticated: true,
+      body: { category, summary },
+    },
+  );
+}
