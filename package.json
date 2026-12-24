@@ -1,6 +1,7 @@
 {
   "name": "skillnest",
   "version": "1.0.0",
+  "packageManager": "pnpm@11.1.1",
   "description": "React Native micro skill marketplace built with Expo, TypeScript, NativeWind, and TanStack Query.",
   "main": "expo-router/entry",
   "scripts": {
@@ -43,6 +44,7 @@
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-native": "0.86.3",
+    "react-native-css-interop": "^0.2.7",
     "react-native-reanimated": "4.5.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
