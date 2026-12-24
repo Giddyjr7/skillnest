@@ -174,6 +174,21 @@ export default function AccountSettingsScreen() {
                 <Text style={styles.cardDescription}>
                   Account details associated with your SkillNest sign-in.
                 </Text>
+                <Pressable
+                  onPress={() => router.push('/(app)/verification')}
+                  style={{
+                    marginTop: 12,
+                    alignSelf: 'flex-start',
+                    backgroundColor: '#EC1257',
+                    paddingHorizontal: 16,
+                    paddingVertical: 10,
+                    borderRadius: 10,
+                  }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontFamily: 'Inter_700Bold', fontSize: 13 }}>
+                    My Verification
+                  </Text>
+                </Pressable>
                 <InfoRow label="Full name" value={user.name || "Not set"} />
                 <InfoRow label="Email address" value={user.email || "Not available"} />
                 <InfoRow
