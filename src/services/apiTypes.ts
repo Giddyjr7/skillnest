@@ -232,6 +232,19 @@ export interface GoogleLoginRequest {
   deviceLabel?: string;
 }
 
+export type AdminPermission = "ADMIN_GRANT" | "USER_MANAGE";
+
+export interface AdminUserIdentity {
+  id: string;
+  email: string;
+  name: string;
+}
+
+export interface AdminMeResponse {
+  user: AdminUserIdentity;
+  permissions: AdminPermission[];
+}
+
 export interface GoogleNonceResponse {
   nonce: string;
   expiresIn: number;

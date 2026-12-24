@@ -375,6 +375,14 @@ export async function getCurrentUser(): Promise<CurrentUserResponse> {
   });
 }
 
+export async function getAdminMe(): Promise<
+  import("./apiTypes").AdminMeResponse
+> {
+  return request<import("./apiTypes").AdminMeResponse>("/admin/me", {
+    authenticated: true,
+  });
+}
+
 export async function browseJobs(
   query: BrowseJobsQuery = {},
 ): Promise<BrowseJobsResponse> {

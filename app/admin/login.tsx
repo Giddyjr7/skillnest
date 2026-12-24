@@ -1,68 +1,107 @@
-import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Image } from 'react-native';
-import { useRouter } from 'expo-router';
+import React from 'react';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  ScrollView,
+  Image,
+  ActivityIndicator,
+} from 'react-native';
+import { Redirect, useRouter } from 'expo-router';
 import { useAdminAuth } from '../../src/context/AdminAuthContext';
+import { useGoogleSignIn } from '../../src/hooks/useGoogleSignIn';
 import { AppIcon } from '../../src/components/AppIcon';
 
 export default function AdminLoginScreen() {
   const router = useRouter();
-  const { loginAdmin } = useAdminAuth();
-  const [email, setEmail] = useState('you@navonext.com');
-  const [password, setPassword] = useState('••••••••');
+  const { adminStatus, authError, applyAdminLogin, logoutAdmin } = useAdminAuth();
 
-  const handleSignIn = () => {
-    loginAdmin(email, password);
-    router.replace('/admin');
+  const googleSignIn = useGoogleSignIn(async (response) => {
+    await applyAdminLogin(response);
+  });
+
+  if (adminStatus === 'authenticated') {
+    return <Redirect href="/admin" />;
+  }
+
+  const handleGoogleLogin = () => {
+    void googleSignIn.start();
   };
 
   const handleReturnToConsumer = () => {
     router.replace('/');
   };
 
+  const handleSignOut = () => {
+    void logoutAdmin();
+  };
+
+  const isBusy =
+    adminStatus === 'loading' || googleSignIn.isStarting || googleSignIn.isPreparing;
+  const displayError = googleSignIn.error || authError;
+
   return (
     <ScrollView contentContainerStyle={styles.container} bounces={false}>
       <View style={styles.card}>
         <Image
           source={require('../../assets/navonext-logo-black.png')}
-          style={{ width: 135, height: 40, resizeMode: 'contain', alignSelf: 'center', marginBottom: 16 }}
+          style={{
+            width: 135,
+            height: 40,
+            resizeMode: 'contain',
+            alignSelf: 'center',
+            marginBottom: 16,
+          }}
         />
 
         <Text style={styles.title}>Admin Portal</Text>
-        <Text style={styles.sub}>Restricted access — staff sign-in only.</Text>
+        <Text style={styles.sub}>Restricted access — authorized staff sign-in only.</Text>
 
-        <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Admin Email</Text>
-          <TextInput
-            style={styles.input}
-            value={email}
-            onChangeText={setEmail}
-            placeholder="you@navonext.com"
-            placeholderTextColor="rgba(255,255,255,0.35)"
-            keyboardType="email-address"
-            autoCapitalize="none"
-          />
-        </View>
+        {displayError ? (
+          <View style={styles.errorBox}>
+            <AppIcon name="alert-circle-outline" size={18} color="#FCA5A5" />
+            <Text style={styles.errorText}>{displayError}</Text>
+          </View>
+        ) : null}
 
-        <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Password</Text>
-          <TextInput
-            style={styles.input}
-            value={password}
-            onChangeText={setPassword}
-            placeholder="••••••••"
-            placeholderTextColor="rgba(255,255,255,0.35)"
-            secureTextEntry
-          />
-        </View>
-
-        <TouchableOpacity style={styles.signInBtn} onPress={handleSignIn} activeOpacity={0.85}>
-          <Text style={styles.signInBtnText}>Sign In</Text>
-        </TouchableOpacity>
+        {adminStatus === 'forbidden' ? (
+          <TouchableOpacity
+            style={styles.secondaryBtn}
+            onPress={handleSignOut}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.secondaryBtnText}>Sign Out & Switch Account</Text>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            style={[styles.signInBtn, isBusy && styles.signInBtnDisabled]}
+            onPress={handleGoogleLogin}
+            disabled={isBusy}
+            activeOpacity={0.85}
+            accessibilityLabel="Sign in with Google"
+          >
+            {isBusy ? (
+              <ActivityIndicator color="#FFFFFF" size="small" />
+            ) : (
+              <AppIcon name="logo-google" size={19} color="#FFFFFF" />
+            )}
+            <Text style={styles.signInBtnText}>
+              {googleSignIn.isStarting
+                ? 'Connecting to Google...'
+                : googleSignIn.isPreparing
+                  ? 'Preparing Google Sign-In...'
+                  : adminStatus === 'loading'
+                    ? 'Verifying Admin Access...'
+                    : 'Sign In with Google'}
+            </Text>
+          </TouchableOpacity>
+        )}
 
         <View style={styles.noteBox}>
           <AppIcon name="lock-closed-outline" size={17} color="#B8C2D6" />
           <Text style={styles.noteText}>
-            This portal is for authorized NavoNext staff only. Unauthorized access attempts are logged.
+            This portal is for authorized NavoNext staff only. Administrative permissions are verified server-side.
           </Text>
         </View>
 
@@ -94,21 +133,6 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 420,
   },
-  markContainer: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    backgroundColor: '#EC1257',
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'center',
-    marginBottom: 18,
-  },
-  markText: {
-    color: '#FFFFFF',
-    fontFamily: 'Manrope_800ExtraBold',
-    fontSize: 20,
-  },
   title: {
     color: '#FFFFFF',
     fontFamily: 'Manrope_800ExtraBold',
@@ -121,40 +145,59 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_400Regular',
     fontSize: 13.5,
     textAlign: 'center',
-    marginBottom: 28,
+    marginBottom: 24,
   },
-  fieldGroup: {
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: 'rgba(220,38,38,0.16)',
+    borderColor: 'rgba(248,113,113,0.35)',
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
     marginBottom: 18,
   },
-  label: {
-    color: 'rgba(255,255,255,0.85)',
-    fontFamily: 'Inter_600SemiBold',
-    fontSize: 13,
-    marginBottom: 8,
-  },
-  input: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderColor: 'rgba(255,255,255,0.12)',
-    borderWidth: 1.5,
-    borderRadius: 10,
-    color: '#FFFFFF',
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontFamily: 'Inter_400Regular',
-    fontSize: 14,
+  errorText: {
+    flex: 1,
+    color: '#FCA5A5',
+    fontFamily: 'Inter_500Medium',
+    fontSize: 12.5,
+    lineHeight: 18,
   },
   signInBtn: {
+    flexDirection: 'row',
+    gap: 10,
     backgroundColor: '#EC1257',
     borderRadius: 10,
     paddingVertical: 14,
+    paddingHorizontal: 16,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 6,
+  },
+  signInBtnDisabled: {
+    opacity: 0.7,
   },
   signInBtnText: {
     color: '#FFFFFF',
     fontFamily: 'Inter_700Bold',
     fontSize: 15,
+  },
+  secondaryBtn: {
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderColor: 'rgba(255,255,255,0.18)',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 6,
+  },
+  secondaryBtnText: {
+    color: '#FFFFFF',
+    fontFamily: 'Inter_600SemiBold',
+    fontSize: 14,
   },
   noteBox: {
     flexDirection: 'row',

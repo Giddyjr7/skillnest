@@ -9,6 +9,7 @@ import {
   useWindowDimensions,
   Platform,
   Image,
+  ActivityIndicator,
 } from 'react-native';
 import { useRouter, Redirect } from 'expo-router';
 import { useAdminAuth } from '../../src/context/AdminAuthContext';
@@ -49,7 +50,14 @@ const ADMIN_TABS: { id: AdminTab; label: string; icon: AppIconName }[] = [
 
 export default function AdminDashboardScreen() {
   const router = useRouter();
-  const { isAdminLoggedIn, logoutAdmin } = useAdminAuth();
+  const {
+    adminStatus,
+    adminUser,
+    authError,
+    hasPermission,
+    refreshAdminSession,
+    logoutAdmin,
+  } = useAdminAuth();
   const dims = useWindowDimensions();
   const isWide = (Platform.OS === 'web' && typeof window !== 'undefined' ? window.innerWidth : dims.width) >= 1000;
 
@@ -90,8 +98,9 @@ export default function AdminDashboardScreen() {
   const pendingModerationsCount = moderations.filter(m => m.status === 'Pending').length;
 
   const handleSignOut = () => {
-    logoutAdmin();
-    router.replace('/admin/login');
+    void logoutAdmin().then(() => {
+      router.replace('/admin/login');
+    });
   };
 
   // User Actions
@@ -180,9 +189,51 @@ export default function AdminDashboardScreen() {
     return t.type === txTypeFilter;
   });
 
-  // ROUTE GUARD CHECK: Redirect to /admin/login if not authenticated
-  if (!isAdminLoggedIn) {
+  // ROUTE GUARD CHECK: Never expose protected content while loading or unauthenticated
+  if (adminStatus === 'loading') {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#0B1220', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+        <ActivityIndicator size="large" color="#EC1257" />
+        <Text style={{ color: '#93A0B4', marginTop: 12, fontFamily: 'Inter_500Medium' }}>
+          Verifying administrator session...
+        </Text>
+      </View>
+    );
+  }
+
+  if (adminStatus === 'unauthenticated') {
     return <Redirect href="/admin/login" />;
+  }
+
+  if (adminStatus === 'forbidden' || adminStatus === 'error') {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#0B1220', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+        <View style={{ backgroundColor: '#141F35', borderRadius: 16, padding: 28, maxWidth: 420, width: '100%', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' }}>
+          <Text style={{ color: '#FFFFFF', fontFamily: 'Manrope_800ExtraBold', fontSize: 20, marginBottom: 8 }}>
+            {adminStatus === 'forbidden' ? 'Access Denied' : 'Verification Error'}
+          </Text>
+          <Text style={{ color: '#93A0B4', fontFamily: 'Inter_400Regular', fontSize: 13.5, lineHeight: 20, marginBottom: 20 }}>
+            {authError || 'You do not have permission to access the Admin Portal.'}
+          </Text>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {adminStatus === 'error' && (
+              <TouchableOpacity
+                style={{ flex: 1, backgroundColor: '#EC1257', borderRadius: 10, paddingVertical: 12, alignItems: 'center' }}
+                onPress={() => void refreshAdminSession()}
+              >
+                <Text style={{ color: '#FFFFFF', fontFamily: 'Inter_700Bold', fontSize: 13 }}>Retry</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              style={{ flex: 1, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 10, paddingVertical: 12, alignItems: 'center' }}
+              onPress={handleSignOut}
+            >
+              <Text style={{ color: '#FFFFFF', fontFamily: 'Inter_600SemiBold', fontSize: 13 }}>Sign Out</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    );
   }
 
   return (
@@ -239,11 +290,15 @@ export default function AdminDashboardScreen() {
         {isWide && (
           <View style={styles.sbFoot}>
             <View style={styles.sbAvatar}>
-              <Text style={styles.sbAvatarText}>A</Text>
+              <Text style={styles.sbAvatarText}>
+                {(adminUser?.name?.[0] || 'A').toUpperCase()}
+              </Text>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.sbName}>Admin User</Text>
-              <Text style={styles.sbRole}>Super Admin</Text>
+              <Text style={styles.sbName}>{adminUser?.name || 'Admin User'}</Text>
+              <Text style={styles.sbRole}>
+                {hasPermission('ADMIN_GRANT') ? 'Super Admin' : 'Administrator'}
+              </Text>
             </View>
             <TouchableOpacity style={styles.signOutBtn} onPress={handleSignOut}>
               <Text style={styles.signOutText}>Sign Out</Text>
@@ -387,14 +442,16 @@ export default function AdminDashboardScreen() {
                     </View>
                   </View>
                   <View style={[{ flex: 1, flexDirection: 'row', gap: 6 }]}>
-                    <TouchableOpacity
-                      style={[styles.miniBtn, u.status === 'Active' && styles.miniBtnDanger]}
-                      onPress={() => toggleSuspendUser(u)}
-                    >
-                      <Text style={u.status === 'Active' ? styles.miniBtnTextDanger : styles.miniBtnText}>
-                        {u.status === 'Active' ? 'Suspend' : 'Reinstate'}
-                      </Text>
-                    </TouchableOpacity>
+                    {hasPermission('USER_MANAGE') && (
+                      <TouchableOpacity
+                        style={[styles.miniBtn, u.status === 'Active' && styles.miniBtnDanger]}
+                        onPress={() => toggleSuspendUser(u)}
+                      >
+                        <Text style={u.status === 'Active' ? styles.miniBtnTextDanger : styles.miniBtnText}>
+                          {u.status === 'Active' ? 'Suspend' : 'Reinstate'}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
                 </View>
               ))}
