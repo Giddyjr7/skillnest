@@ -232,7 +232,12 @@ export interface GoogleLoginRequest {
   deviceLabel?: string;
 }
 
-export type AdminPermission = "ADMIN_GRANT" | "USER_MANAGE";
+export type AdminPermission =
+  | "ADMIN_GRANT"
+  | "USER_VIEW"
+  | "USER_MANAGE"
+  | "ANALYTICS_VIEW"
+  | "AUDIT_VIEW";
 
 export interface AdminUserIdentity {
   id: string;
@@ -243,6 +248,95 @@ export interface AdminUserIdentity {
 export interface AdminMeResponse {
   user: AdminUserIdentity;
   permissions: AdminPermission[];
+}
+
+export interface AdminUserSummary {
+  id: string;
+  name: string;
+  email: string;
+  role: BackendRole;
+  status: "ACTIVE" | "SUSPENDED" | "DEACTIVATED";
+  createdAt: string;
+}
+
+export interface AdminPaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface AdminUsersResponse {
+  data: AdminUserSummary[];
+  pagination: AdminPaginationMeta;
+}
+
+export interface AdminUserDetailsResponse extends AdminUserSummary {
+  profile: Record<string, unknown> | null;
+  activity: {
+    jobsPosted: number;
+    proposalsSubmitted: number;
+    ordersAsClient: number;
+    ordersAsFreelancer: number;
+    reviewsReceived: number;
+  };
+}
+
+export interface AdminAnalyticsOverviewResponse {
+  users: {
+    totalUsers: number;
+    clients: number;
+    freelancers: number;
+    activeUsers: number;
+    suspendedUsers: number;
+    newRegistrationsLast7Days: number;
+  };
+  marketplace: {
+    totalJobs: number;
+    openJobs: number;
+    completedJobs: number;
+    activeOrders: number;
+    pendingProposals: number;
+  };
+  financials: {
+    simulated: true;
+    simulatedGmvCents: number;
+    simulatedPlatformRevenueCents: number | null;
+    simulatedEscrowHeldCents: number;
+    completedSimulatedTransactions: number;
+    pendingSimulatedTransactions: number;
+  };
+  activity: {
+    recentRegistrations: {
+      id: string;
+      email: string;
+      role: BackendRole;
+      createdAt: string;
+    }[];
+    recentAdminEvents: {
+      id: string;
+      action: string;
+      reason: string;
+      createdAt: string;
+      actorEmail: string;
+      targetEmail: string | null;
+    }[];
+  };
+}
+
+export interface AdminAuditLogItem {
+  id: string;
+  action: string;
+  permission: AdminPermission;
+  reason: string;
+  createdAt: string;
+  actor: { id: string; email: string } | null;
+  target: { id: string; email: string } | null;
+}
+
+export interface AdminAuditLogsResponse {
+  data: AdminAuditLogItem[];
+  pagination: AdminPaginationMeta;
 }
 
 export interface GoogleNonceResponse {

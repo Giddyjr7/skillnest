@@ -383,6 +383,73 @@ export async function getAdminMe(): Promise<
   });
 }
 
+export async function getAdminUsers(params: {
+  page?: number;
+  limit?: number;
+  search?: string;
+  role?: string;
+  status?: string;
+}): Promise<import("./apiTypes").AdminUsersResponse> {
+  const qs = new URLSearchParams();
+  if (params.page) qs.set("page", String(params.page));
+  if (params.limit) qs.set("limit", String(params.limit));
+  if (params.search?.trim()) qs.set("search", params.search.trim());
+  if (params.role && params.role !== "ALL") qs.set("role", params.role);
+  if (params.status && params.status !== "ALL") qs.set("status", params.status);
+  const query = qs.toString();
+  return request<import("./apiTypes").AdminUsersResponse>(
+    `/admin/users${query ? `?${query}` : ""}`,
+    { authenticated: true },
+  );
+}
+
+export async function getAdminUserDetails(
+  userId: string,
+): Promise<import("./apiTypes").AdminUserDetailsResponse> {
+  return request<import("./apiTypes").AdminUserDetailsResponse>(
+    `/admin/users/${userId}`,
+    { authenticated: true },
+  );
+}
+
+export async function changeAdminUserStatus(
+  userId: string,
+  status: "ACTIVE" | "SUSPENDED" | "DEACTIVATED",
+  reason: string,
+): Promise<{ updated: boolean; userId: string; status: string }> {
+  return request<{ updated: boolean; userId: string; status: string }>(
+    `/admin/users/${userId}/status`,
+    {
+      method: "PATCH",
+      authenticated: true,
+      body: { status, reason },
+    },
+  );
+}
+
+export async function getAdminAnalyticsOverview(): Promise<
+  import("./apiTypes").AdminAnalyticsOverviewResponse
+> {
+  return request<import("./apiTypes").AdminAnalyticsOverviewResponse>(
+    "/admin/analytics/overview",
+    { authenticated: true },
+  );
+}
+
+export async function getAdminAuditLogs(params: {
+  page?: number;
+  limit?: number;
+}): Promise<import("./apiTypes").AdminAuditLogsResponse> {
+  const qs = new URLSearchParams();
+  if (params.page) qs.set("page", String(params.page));
+  if (params.limit) qs.set("limit", String(params.limit));
+  const query = qs.toString();
+  return request<import("./apiTypes").AdminAuditLogsResponse>(
+    `/admin/audit-logs${query ? `?${query}` : ""}`,
+    { authenticated: true },
+  );
+}
+
 export async function browseJobs(
   query: BrowseJobsQuery = {},
 ): Promise<BrowseJobsResponse> {

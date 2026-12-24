@@ -34,13 +34,17 @@ import {
   DisputeEvidenceModal,
   ActionConfirmModal,
 } from '../../src/components/admin/AdminModals';
+import { AdminDashboardView } from '../../src/components/admin/AdminDashboardView';
+import { AdminUsersView } from '../../src/components/admin/AdminUsersView';
+import { AdminAuditLogsView } from '../../src/components/admin/AdminAuditLogsView';
 import { AppIcon, type AppIconName } from '../../src/components/AppIcon';
 
-type AdminTab = 'dashboard' | 'users' | 'approvals' | 'disputes' | 'transactions' | 'revenue' | 'moderation';
+type AdminTab = 'dashboard' | 'users' | 'audit-logs' | 'approvals' | 'disputes' | 'transactions' | 'revenue' | 'moderation';
 
 const ADMIN_TABS: { id: AdminTab; label: string; icon: AppIconName }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: 'stats-chart-outline' },
   { id: 'users', label: 'Users', icon: 'people-outline' },
+  { id: 'audit-logs', label: 'Audit Logs', icon: 'document-text-outline' },
   { id: 'approvals', label: 'Approvals', icon: 'checkmark-circle-outline' },
   { id: 'disputes', label: 'Disputes', icon: 'warning-outline' },
   { id: 'transactions', label: 'Transactions', icon: 'card-outline' },
@@ -254,7 +258,11 @@ export default function AdminDashboardScreen() {
           style={isWide ? styles.sbListVertical : styles.sbListHorizontal}
           contentContainerStyle={!isWide && styles.sbHorizontalContent}
         >
-          {ADMIN_TABS.map((tab) => {
+          {ADMIN_TABS.filter((tab) => {
+            if (tab.id === 'users') return hasPermission('USER_VIEW');
+            if (tab.id === 'audit-logs') return hasPermission('AUDIT_VIEW');
+            return true;
+          }).map((tab) => {
             const isActive = activeTab === tab.id;
             const count =
               tab.id === 'approvals'
@@ -309,154 +317,22 @@ export default function AdminDashboardScreen() {
 
       {/* MAIN CONTENT AREA */}
       <ScrollView style={styles.mainContent} contentContainerStyle={styles.mainContentContainer}>
-        {/* VIEW 1: DASHBOARD */}
+        {/* VIEW 1: DASHBOARD (LIVE) */}
         {activeTab === 'dashboard' && (
-          <View>
-            <Text style={styles.pageTitle}>Dashboard</Text>
-            <Text style={styles.pageSub}>Platform health at a glance.</Text>
-
-            {/* 5 STAT CARDS */}
-            <View style={isWide ? styles.statCardsGrid : styles.statCardsGridMobile}>
-              <View style={styles.statCard}>
-                <Text style={styles.statVal}>{INITIAL_ADMIN_STATS.totalUsers}</Text>
-                <Text style={styles.statLbl}>Total Users</Text>
-                <Text style={[styles.statDelta, styles.deltaUp]}>{INITIAL_ADMIN_STATS.totalUsersDelta}</Text>
-              </View>
-
-              <View style={styles.statCard}>
-                <Text style={styles.statVal}>{INITIAL_ADMIN_STATS.activeGigs}</Text>
-                <Text style={styles.statLbl}>Active Gigs & Jobs</Text>
-                <Text style={[styles.statDelta, styles.deltaUp]}>{INITIAL_ADMIN_STATS.activeGigsDelta}</Text>
-              </View>
-
-              <View style={styles.statCard}>
-                <Text style={styles.statVal}>{INITIAL_ADMIN_STATS.gmvMonth}</Text>
-                <Text style={styles.statLbl}>GMV This Month</Text>
-                <Text style={[styles.statDelta, styles.deltaUp]}>{INITIAL_ADMIN_STATS.gmvDelta}</Text>
-              </View>
-
-              <View style={styles.statCard}>
-                <Text style={styles.statVal}>{openDisputesCount}</Text>
-                <Text style={styles.statLbl}>Disputes Open</Text>
-                <Text style={[styles.statDelta, styles.deltaWarn]}>{INITIAL_ADMIN_STATS.disputesDelta}</Text>
-              </View>
-
-              <View style={styles.statCard}>
-                <Text style={styles.statVal}>{pendingApprovalsCount}</Text>
-                <Text style={styles.statLbl}>Pending Approvals</Text>
-                <Text style={[styles.statDelta, styles.deltaWarn]}>{INITIAL_ADMIN_STATS.pendingApprovalsDelta}</Text>
-              </View>
-            </View>
-
-            {/* CHART & ACTIVITY GRID */}
-            <View style={isWide ? styles.grid2 : styles.grid1}>
-              <View style={styles.card}>
-                <Text style={styles.cardHeaderTitle}>Revenue — Last 6 Months</Text>
-                <View style={styles.chartBarsContainer}>
-                  {REVENUE_METRICS.monthlyTrend.map((item, i) => (
-                    <View key={i} style={styles.barCol}>
-                      <View style={[styles.barFill, { height: `${(item.total / 24000) * 100}%` }]} />
-                      <Text style={styles.barLbl}>{item.month}</Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-
-              <View style={styles.card}>
-                <Text style={styles.cardHeaderTitle}>Recent Activity</Text>
-                {RECENT_ACTIVITIES.map(act => (
-                  <View key={act.id} style={styles.activityRow}>
-                    <View style={styles.activityIc}>
-                      <AppIcon name={act.icon} size={16} color="#EC1257" />
-                    </View>
-                    <Text style={styles.activityText}>{act.text}</Text>
-                    <Text style={styles.activityTime}>{act.time}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
-          </View>
+          <AdminDashboardView
+            isWide={isWide}
+            canViewAnalytics={hasPermission('ANALYTICS_VIEW')}
+          />
         )}
 
-        {/* VIEW 2: USER MANAGEMENT */}
-        {activeTab === 'users' && (
-          <View>
-            <Text style={styles.pageTitle}>User Management</Text>
-            <Text style={styles.pageSub}>12,480 registered users across clients & freelancers.</Text>
+        {/* VIEW 2: USER MANAGEMENT (LIVE) */}
+        {activeTab === 'users' && hasPermission('USER_VIEW') && (
+          <AdminUsersView canManageUsers={hasPermission('USER_MANAGE')} />
+        )}
 
-            <View style={styles.toolbar}>
-              <TextInput
-                style={styles.searchInput}
-                value={userSearch}
-                onChangeText={setUserSearch}
-                placeholder="Search by name or email"
-                placeholderTextColor="#93A0B4"
-              />
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                {(['All', 'Clients', 'Freelancers', 'Suspended'] as const).map(role => {
-                  const filterKey = role === 'Clients' ? 'Client' : role === 'Freelancers' ? 'Freelancer' : role;
-                  const active = userRoleFilter === filterKey;
-                  return (
-                    <TouchableOpacity
-                      key={role}
-                      style={[styles.filterPill, active && styles.filterPillActive]}
-                      onPress={() => setUserRoleFilter(filterKey as any)}
-                    >
-                      <Text style={[styles.filterPillText, active && styles.filterPillTextActive]}>{role}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-            </View>
-
-            <View style={styles.tableCard}>
-              <View style={[styles.tableRow, styles.tableHeader]}>
-                <Text style={[styles.thCell, { flex: 2 }]}>User</Text>
-                <Text style={[styles.thCell, { flex: 2 }]}>Email</Text>
-                <Text style={[styles.thCell, { flex: 1 }]}>Role</Text>
-                <Text style={[styles.thCell, { flex: 1 }]}>Status</Text>
-                <Text style={[styles.thCell, { flex: 1 }]}>Actions</Text>
-              </View>
-
-              {filteredUsers.map(u => (
-                <View key={u.id} style={styles.tableRow}>
-                  <View style={[styles.userCell, { flex: 2 }]}>
-                    <View style={styles.userAv}>
-                      <Text style={styles.userAvText}>{u.avatar}</Text>
-                    </View>
-                    <Text style={styles.userName}>{u.name}</Text>
-                  </View>
-                  <Text style={[styles.tdText, { flex: 2, color: '#5B6472' }]}>{u.email}</Text>
-                  <View style={[{ flex: 1 }]}>
-                    <View style={u.role === 'Freelancer' ? styles.pillPink : styles.pillBlue}>
-                      <Text style={u.role === 'Freelancer' ? styles.pillPinkText : styles.pillBlueText}>
-                        {u.role}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={[{ flex: 1 }]}>
-                    <View style={u.status === 'Active' ? styles.pillGreen : styles.pillAmber}>
-                      <Text style={u.status === 'Active' ? styles.pillGreenText : styles.pillAmberText}>
-                        {u.status}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={[{ flex: 1, flexDirection: 'row', gap: 6 }]}>
-                    {hasPermission('USER_MANAGE') && (
-                      <TouchableOpacity
-                        style={[styles.miniBtn, u.status === 'Active' && styles.miniBtnDanger]}
-                        onPress={() => toggleSuspendUser(u)}
-                      >
-                        <Text style={u.status === 'Active' ? styles.miniBtnTextDanger : styles.miniBtnText}>
-                          {u.status === 'Active' ? 'Suspend' : 'Reinstate'}
-                        </Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                </View>
-              ))}
-            </View>
-          </View>
+        {/* VIEW 2B: AUDIT LOGS (LIVE) */}
+        {activeTab === 'audit-logs' && hasPermission('AUDIT_VIEW') && (
+          <AdminAuditLogsView />
         )}
 
         {/* VIEW 3: FREELANCER APPROVALS */}
