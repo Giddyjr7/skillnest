@@ -2,13 +2,20 @@ import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
+  TextInput,
   Pressable,
   Platform,
   StyleSheet,
+  Image,
+  Modal,
+  ScrollView,
+  ActivityIndicator,
+  KeyboardAvoidingView,
   useWindowDimensions,
 } from "react-native";
 import { useRouter, usePathname } from "expo-router";
 import { useUser } from "../../context/UserContext";
+import { useMarketplaceSearch } from "../../hooks/useMarketplaceSearch";
 import { AppIcon, type AppIconName } from "../AppIcon";
 
 const BREAKPOINT = 880;
@@ -43,6 +50,10 @@ export function TopNav() {
   const isWide = useBreakpoint();
   const { user } = useUser();
   const [showMenu, setShowMenu] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [desktopSearchFocused, setDesktopSearchFocused] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const { results, loading, error } = useMarketplaceSearch(searchQuery);
   const navLinks =
     user.role === "CLIENT"
       ? [
@@ -107,20 +118,88 @@ export function TopNav() {
         }}
       >
         <Pressable onPress={() => router.push("/home")} style={styles.logo}>
-          <View style={styles.logoMark}>
-            <Text style={styles.logoMarkText}>S</Text>
-          </View>
-          <Text style={styles.logoText}>SkillNest</Text>
+          <Image
+            source={require("../../../assets/navonext-logo-black.png")}
+            style={{ width: isWide ? 132 : 108, height: 34, resizeMode: "contain" }}
+            accessibilityLabel="Navonext"
+          />
         </Pressable>
 
-        <View style={styles.searchWrap}>
-          <View style={[styles.searchPill, { maxWidth: isWide ? 420 : 280 }]}>
-            <AppIcon name="search-outline" size={15} color="#93A0B4" />
-            <Text style={styles.searchText} numberOfLines={1}>
-              {isWide ? "Search gigs, talent, or skills…" : "Search…"}
-            </Text>
+        {isWide ? (
+          <View style={styles.searchWrap}>
+            <View style={[styles.searchPill, { maxWidth: 420 }]}>
+              <AppIcon name="search-outline" size={15} color="#93A0B4" />
+              <TextInput
+                style={styles.searchInput}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                onFocus={() => setDesktopSearchFocused(true)}
+                onBlur={() => setTimeout(() => setDesktopSearchFocused(false), 180)}
+                placeholder="Search jobs, categories, or skills…"
+                placeholderTextColor="#93A0B4"
+                accessibilityLabel="Search marketplace"
+              />
+              {searchQuery.length > 0 && (
+                <Pressable onPress={() => setSearchQuery("")} hitSlop={8}>
+                  <AppIcon name="close-circle" size={16} color="#93A0B4" />
+                </Pressable>
+              )}
+            </View>
+
+            {desktopSearchFocused && searchQuery.trim().length > 0 && (
+              <View style={styles.searchDropdown}>
+                {loading ? (
+                  <View style={styles.searchStateBox}>
+                    <ActivityIndicator size="small" color="#EC1257" />
+                    <Text style={styles.searchStateText}>Searching...</Text>
+                  </View>
+                ) : error ? (
+                  <View style={styles.searchStateBox}>
+                    <Text style={styles.searchErrorText}>{error}</Text>
+                  </View>
+                ) : results.length === 0 ? (
+                  <View style={styles.searchStateBox}>
+                    <Text style={styles.searchEmptyTitle}>No results found.</Text>
+                    <Text style={styles.searchStateText}>
+                      Try another keyword, skill, or category.
+                    </Text>
+                  </View>
+                ) : (
+                  <ScrollView style={{ maxHeight: 320 }} keyboardShouldPersistTaps="handled">
+                    {results.map((item) => (
+                      <Pressable
+                        key={item.id}
+                        style={styles.searchResultRow}
+                        onPress={() => {
+                          setDesktopSearchFocused(false);
+                          setSearchQuery("");
+                          router.push(item.href as any);
+                        }}
+                      >
+                        <Text style={styles.searchResultTitle} numberOfLines={1}>
+                          {item.title}
+                        </Text>
+                        <Text style={styles.searchResultMeta} numberOfLines={1}>
+                          {item.category} · {item.budget}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+                )}
+              </View>
+            )}
           </View>
-        </View>
+        ) : (
+          <View style={{ flex: 1, alignItems: "flex-end" }}>
+            <Pressable
+              onPress={() => setMobileSearchOpen(true)}
+              style={styles.mobileSearchBtn}
+              accessibilityLabel="Open search"
+            >
+              <AppIcon name="search-outline" size={20} color="#10172A" />
+            </Pressable>
+          </View>
+        )}
 
         {/* Nav links — wide screens only (≥880px) */}
         {isWide && (
@@ -209,6 +288,90 @@ export function TopNav() {
           )}
         </View>
       </View>
+      {/* Mobile Search Modal */}
+      <Modal
+        visible={mobileSearchOpen}
+        animationType="slide"
+        onRequestClose={() => setMobileSearchOpen(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          style={styles.mobileSearchModal}
+        >
+          <View style={styles.mobileSearchHeader}>
+            <Pressable
+              onPress={() => setMobileSearchOpen(false)}
+              style={styles.mobileCloseBtn}
+              accessibilityLabel="Close search"
+            >
+              <AppIcon name="arrow-back-outline" size={22} color="#10172A" />
+            </Pressable>
+            <View style={styles.mobileSearchInputWrap}>
+              <AppIcon name="search-outline" size={16} color="#93A0B4" />
+              <TextInput
+                style={styles.searchInput}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder="Search jobs, categories, or skills…"
+                placeholderTextColor="#93A0B4"
+                autoFocus
+              />
+              {searchQuery.length > 0 && (
+                <Pressable onPress={() => setSearchQuery("")} hitSlop={8}>
+                  <AppIcon name="close-circle" size={17} color="#93A0B4" />
+                </Pressable>
+              )}
+            </View>
+          </View>
+
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{ padding: 16 }}
+            keyboardShouldPersistTaps="handled"
+          >
+            {searchQuery.trim().length === 0 ? (
+              <View style={styles.searchStateBox}>
+                <Text style={styles.searchStateText}>
+                  Type a job title, skill, or category to search.
+                </Text>
+              </View>
+            ) : loading ? (
+              <View style={styles.searchStateBox}>
+                <ActivityIndicator size="small" color="#EC1257" />
+                <Text style={styles.searchStateText}>Searching...</Text>
+              </View>
+            ) : error ? (
+              <View style={styles.searchStateBox}>
+                <Text style={styles.searchErrorText}>{error}</Text>
+              </View>
+            ) : results.length === 0 ? (
+              <View style={styles.searchStateBox}>
+                <Text style={styles.searchEmptyTitle}>No results found.</Text>
+                <Text style={styles.searchStateText}>
+                  Try another keyword, skill, or category.
+                </Text>
+              </View>
+            ) : (
+              results.map((item) => (
+                <Pressable
+                  key={item.id}
+                  style={styles.searchResultRow}
+                  onPress={() => {
+                    setMobileSearchOpen(false);
+                    setSearchQuery("");
+                    router.push(item.href as any);
+                  }}
+                >
+                  <Text style={styles.searchResultTitle}>{item.title}</Text>
+                  <Text style={styles.searchResultMeta}>
+                    {item.category} · {item.budget}
+                  </Text>
+                </Pressable>
+              ))
+            )}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
     </View>
   );
 }
@@ -299,5 +462,104 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: "#E7E9F1",
     marginVertical: 6,
+  },
+  searchInput: {
+    flex: 1,
+    fontFamily: "Inter_400Regular",
+    fontSize: 13.5,
+    color: "#10172A",
+    paddingVertical: 0,
+  },
+  searchDropdown: {
+    position: "absolute",
+    top: 46,
+    left: 0,
+    right: 0,
+    maxWidth: 420,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: "#E7E9F1",
+    shadowColor: "#0B1220",
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
+    zIndex: 100,
+    overflow: "hidden",
+  },
+  searchResultRow: {
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E7E9F1",
+  },
+  searchResultTitle: {
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 13.5,
+    color: "#10172A",
+  },
+  searchResultMeta: {
+    fontFamily: "Inter_400Regular",
+    fontSize: 12,
+    color: "#5B6472",
+    marginTop: 2,
+  },
+  searchStateBox: {
+    padding: 20,
+    alignItems: "center",
+    gap: 6,
+  },
+  searchEmptyTitle: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 14,
+    color: "#10172A",
+  },
+  searchStateText: {
+    fontFamily: "Inter_400Regular",
+    fontSize: 13,
+    color: "#5B6472",
+    textAlign: "center",
+  },
+  searchErrorText: {
+    fontFamily: "Inter_500Medium",
+    fontSize: 13,
+    color: "#DC2626",
+    textAlign: "center",
+  },
+  mobileSearchBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: "#F6F7FB",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  mobileSearchModal: {
+    flex: 1,
+    backgroundColor: "#FFFFFF",
+    paddingTop: Platform.OS === "ios" ? 48 : 16,
+  },
+  mobileSearchHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#E7E9F1",
+  },
+  mobileCloseBtn: {
+    padding: 6,
+  },
+  mobileSearchInputWrap: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#F6F7FB",
+    borderRadius: 100,
+    paddingHorizontal: 14,
+    height: 40,
   },
 });

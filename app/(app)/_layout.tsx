@@ -225,6 +225,12 @@ export default function AppLayout() {
             href: null, // Settings page — hidden from tab bar, accessible via TopNav / Account menu
           }}
         />
+        <Tabs.Screen
+          name="verification"
+          options={{
+            href: null, // Verification page — hidden from tab bar, accessible via Account Settings
+          }}
+        />
       </Tabs>
     </>
   );
