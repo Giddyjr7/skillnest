@@ -1038,3 +1038,16 @@ export async function openOrderDispute(
     body: { reason },
   });
 }
+
+export async function listFreelancers(params?: {
+  search?: string;
+  page?: number;
+  limit?: number;
+}): Promise<import("./apiTypes").PaginatedFreelancersResponse> {
+  const qs = new URLSearchParams();
+  if (params?.search) qs.set("search", params.search);
+  if (params?.page) qs.set("page", String(params.page));
+  if (params?.limit) qs.set("limit", String(params.limit));
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return request(`/users/freelancers${suffix}`, { authenticated: true });
+}

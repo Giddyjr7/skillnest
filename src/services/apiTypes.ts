@@ -625,3 +625,21 @@ export interface OrderDisputeItem {
   createdAt: string;
   openedBy?: { id: string; email: string };
 }
+
+export interface FreelancerDirectoryItem {
+  id: string;
+  displayName: string;
+  joinedAt: string;
+  ordersCount: number;
+  reviewsCount: number;
+}
+
+export interface PaginatedFreelancersResponse {
+  data: FreelancerDirectoryItem[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+}
