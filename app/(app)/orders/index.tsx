@@ -137,17 +137,13 @@ export default function MyOrdersScreen() {
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Text style={styles.title}>My Orders</Text>
       <Text style={styles.subtitle}>
-        Orders shared between you and the other marketplace participant, plus simulated escrow ledger history.
+        Orders shared between you and the other marketplace participant.
       </Text>
 
       <View style={styles.viewTabs}>
         {(
           [
             { id: "orders", label: "Orders" },
-            { id: "transactions", label: "Simulated Transactions" },
-            ...(isClient
-              ? [{ id: "payments" as const, label: "Simulated Payments" }]
-              : []),
           ] as Array<{
             id: "orders" | "transactions" | "payments";
             label: string;
