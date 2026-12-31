@@ -12,16 +12,26 @@ import {
 import { useRouter } from "expo-router";
 import { AppIcon, type AppIconName } from "../../src/components/AppIcon";
 import {
+  createFreelancerLink,
+  createPortfolioItem,
+  deleteFreelancerLink,
+  deletePortfolioItem,
   getCurrentUser,
   getFreelancerProfile,
+  listMyLinks,
+  listMyPortfolio,
   listSessions,
   revokeSession,
   SessionExpiredError,
+  updateFreelancerLink,
   updateMyClientProfile,
   updateMyFreelancerProfile,
+  updatePortfolioItem,
 } from "../../src/services/api";
 import type {
   AvailabilityStatus,
+  FreelancerLink,
+  PortfolioItem,
   SessionSummary,
 } from "../../src/services/apiTypes";
 import { useUser } from "../../src/context/UserContext";
@@ -71,6 +81,22 @@ export default function AccountSettingsScreen() {
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [profileMessage, setProfileMessage] = useState<string | null>(null);
 
+  const [portfolioItems, setPortfolioItems] = useState<PortfolioItem[]>([]);
+  const [editingPortfolioId, setEditingPortfolioId] = useState<string | null>(null);
+  const [pTitle, setPTitle] = useState("");
+  const [pDesc, setPDesc] = useState("");
+  const [pMediaUrl, setPMediaUrl] = useState("");
+  const [pProjectUrl, setPProjectUrl] = useState("");
+  const [savingPortfolio, setSavingPortfolio] = useState(false);
+  const [portfolioMessage, setPortfolioMessage] = useState<string | null>(null);
+
+  const [links, setLinks] = useState<FreelancerLink[]>([]);
+  const [editingLinkId, setEditingLinkId] = useState<string | null>(null);
+  const [lLabel, setLLabel] = useState("");
+  const [lUrl, setLUrl] = useState("");
+  const [savingLink, setSavingLink] = useState(false);
+  const [linkMessage, setLinkMessage] = useState<string | null>(null);
+
   const loadFreelancerProfile = useCallback(async () => {
     if (user.role !== "FREELANCER" || !user.id) return;
     setLoadingProfile(true);
@@ -86,6 +112,12 @@ export default function AccountSettingsScreen() {
       setSkillsInput(p.skills.join(", "));
       setBioInput(p.bio || "");
       setAvailabilityInput(p.availabilityStatus);
+      const [myPort, myLinks] = await Promise.all([
+        listMyPortfolio(),
+        listMyLinks(),
+      ]);
+      setPortfolioItems(myPort);
+      setLinks(myLinks);
     } catch (requestError) {
       if (requestError instanceof SessionExpiredError) {
         await logout();
@@ -169,6 +201,101 @@ export default function AccountSettingsScreen() {
       );
     } finally {
       setSavingProfile(false);
+    }
+  };
+
+  const handleSavePortfolio = async () => {
+    if (pTitle.trim().length < 2) {
+      setPortfolioMessage("Project title must be at least 2 characters.");
+      return;
+    }
+    setSavingPortfolio(true);
+    setPortfolioMessage(null);
+    try {
+      const payload = {
+        title: pTitle.trim(),
+        description: pDesc.trim() || undefined,
+        mediaUrl: pMediaUrl.trim() || undefined,
+        projectUrl: pProjectUrl.trim() || undefined,
+      };
+      if (editingPortfolioId) {
+        await updatePortfolioItem(editingPortfolioId, payload);
+        setPortfolioMessage("Portfolio project updated.");
+      } else {
+        await createPortfolioItem(payload);
+        setPortfolioMessage("Portfolio project added.");
+      }
+      setEditingPortfolioId(null);
+      setPTitle("");
+      setPDesc("");
+      setPMediaUrl("");
+      setPProjectUrl("");
+      setPortfolioItems(await listMyPortfolio());
+    } catch (requestError) {
+      setPortfolioMessage(
+        requestError instanceof Error
+          ? requestError.message
+          : "Unable to save portfolio project.",
+      );
+    } finally {
+      setSavingPortfolio(false);
+    }
+  };
+
+  const handleDeletePortfolio = async (itemId: string) => {
+    try {
+      await deletePortfolioItem(itemId);
+      setPortfolioItems((prev) => prev.filter((item) => item.id !== itemId));
+    } catch (requestError) {
+      setPortfolioMessage(
+        requestError instanceof Error
+          ? requestError.message
+          : "Unable to delete portfolio project.",
+      );
+    }
+  };
+
+  const handleSaveLink = async () => {
+    if (!lLabel.trim() || !lUrl.trim()) {
+      setLinkMessage("Label and URL are required.");
+      return;
+    }
+    setSavingLink(true);
+    setLinkMessage(null);
+    try {
+      const payload = { label: lLabel.trim(), url: lUrl.trim() };
+      if (editingLinkId) {
+        await updateFreelancerLink(editingLinkId, payload);
+        setLinkMessage("External link updated.");
+      } else {
+        await createFreelancerLink(payload);
+        setLinkMessage("External link added.");
+      }
+      setEditingLinkId(null);
+      setLLabel("");
+      setLUrl("");
+      setLinks(await listMyLinks());
+    } catch (requestError) {
+      setLinkMessage(
+        requestError instanceof Error
+          ? requestError.message
+          : "Unable to save external link.",
+      );
+    } finally {
+      setSavingLink(false);
+    }
+  };
+
+  const handleDeleteLink = async (linkId: string) => {
+    try {
+      await deleteFreelancerLink(linkId);
+      setLinks((prev) => prev.filter((item) => item.id !== linkId));
+    } catch (requestError) {
+      setLinkMessage(
+        requestError instanceof Error
+          ? requestError.message
+          : "Unable to delete external link.",
+      );
     }
   };
 
@@ -471,6 +598,164 @@ export default function AccountSettingsScreen() {
                           </Text>
                         </Pressable>
                       ) : null}
+                    </View>
+
+                    <View style={{ marginTop: 18, gap: 10, borderTopWidth: 1, borderTopColor: "#E7E9F1", paddingTop: 16 }}>
+                      <Text style={styles.cardTitle}>Portfolio Projects</Text>
+                      <TextInput
+                        style={inputStyle}
+                        placeholder="Project title"
+                        value={pTitle}
+                        onChangeText={setPTitle}
+                      />
+                      <TextInput
+                        style={inputStyle}
+                        placeholder="Short description (optional)"
+                        value={pDesc}
+                        onChangeText={setPDesc}
+                      />
+                      <TextInput
+                        style={inputStyle}
+                        placeholder="Image URL (https://...)"
+                        value={pMediaUrl}
+                        onChangeText={setPMediaUrl}
+                      />
+                      <TextInput
+                        style={inputStyle}
+                        placeholder="Project URL (https://..., optional)"
+                        value={pProjectUrl}
+                        onChangeText={setPProjectUrl}
+                      />
+                      {portfolioMessage ? (
+                        <Text style={styles.note}>{portfolioMessage}</Text>
+                      ) : null}
+                      <Pressable
+                        onPress={() => void handleSavePortfolio()}
+                        disabled={savingPortfolio}
+                        style={{
+                          alignSelf: "flex-start",
+                          backgroundColor: "#EC1257",
+                          paddingHorizontal: 16,
+                          paddingVertical: 10,
+                          borderRadius: 10,
+                        }}
+                      >
+                        <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>
+                          {savingPortfolio
+                            ? "Saving..."
+                            : editingPortfolioId
+                              ? "Update Project"
+                              : "Add Project"}
+                        </Text>
+                      </Pressable>
+                      {portfolioItems.length === 0 ? (
+                        <Text style={styles.note}>No portfolio projects yet.</Text>
+                      ) : (
+                        portfolioItems.map((item) => (
+                          <View
+                            key={item.id}
+                            style={{
+                              flexDirection: "row",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              paddingVertical: 8,
+                              borderBottomWidth: 1,
+                              borderBottomColor: "#E7E9F1",
+                            }}
+                          >
+                            <Text style={{ fontWeight: "600", color: "#10172A", flex: 1 }}>
+                              {item.title}
+                            </Text>
+                            <View style={{ flexDirection: "row", gap: 12 }}>
+                              <Pressable
+                                onPress={() => {
+                                  setEditingPortfolioId(item.id);
+                                  setPTitle(item.title);
+                                  setPDesc(item.description || "");
+                                  setPMediaUrl(item.mediaUrl || "");
+                                  setPProjectUrl(item.projectUrl || "");
+                                }}
+                              >
+                                <Text style={styles.link}>Edit</Text>
+                              </Pressable>
+                              <Pressable onPress={() => void handleDeletePortfolio(item.id)}>
+                                <Text style={{ color: "#DC2626", fontWeight: "600" }}>Delete</Text>
+                              </Pressable>
+                            </View>
+                          </View>
+                        ))
+                      )}
+                    </View>
+
+                    <View style={{ marginTop: 18, gap: 10, borderTopWidth: 1, borderTopColor: "#E7E9F1", paddingTop: 16 }}>
+                      <Text style={styles.cardTitle}>External Links</Text>
+                      <TextInput
+                        style={inputStyle}
+                        placeholder="Label (e.g. GitHub, Behance, Website)"
+                        value={lLabel}
+                        onChangeText={setLLabel}
+                      />
+                      <TextInput
+                        style={inputStyle}
+                        placeholder="URL (https://...)"
+                        value={lUrl}
+                        onChangeText={setLUrl}
+                      />
+                      {linkMessage ? <Text style={styles.note}>{linkMessage}</Text> : null}
+                      <Pressable
+                        onPress={() => void handleSaveLink()}
+                        disabled={savingLink}
+                        style={{
+                          alignSelf: "flex-start",
+                          backgroundColor: "#0B1220",
+                          paddingHorizontal: 16,
+                          paddingVertical: 10,
+                          borderRadius: 10,
+                        }}
+                      >
+                        <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>
+                          {savingLink
+                            ? "Saving..."
+                            : editingLinkId
+                              ? "Update Link"
+                              : "Add Link"}
+                        </Text>
+                      </Pressable>
+                      {links.length === 0 ? (
+                        <Text style={styles.note}>No external links added yet.</Text>
+                      ) : (
+                        links.map((lk) => (
+                          <View
+                            key={lk.id}
+                            style={{
+                              flexDirection: "row",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              paddingVertical: 8,
+                              borderBottomWidth: 1,
+                              borderBottomColor: "#E7E9F1",
+                            }}
+                          >
+                            <Text style={{ fontWeight: "600", color: "#10172A", flex: 1 }}>
+                              {lk.label} ({lk.url})
+                            </Text>
+                            <View style={{ flexDirection: "row", gap: 12 }}>
+                              <Pressable
+                                onPress={() => {
+                                  setEditingLinkId(lk.id);
+                                  setLLabel(lk.label);
+                                  setLUrl(lk.url);
+                                }}
+                              >
+                                <Text style={styles.link}>Edit</Text>
+                              </Pressable>
+                              <Pressable onPress={() => void handleDeleteLink(lk.id)}>
+                                <Text style={{ color: "#DC2626", fontWeight: "600" }}>Delete</Text>
+                              </Pressable>
+                            </View>
+                          </View>
+                        ))
+                      )}
                     </View>
                   </View>
                 ) : (

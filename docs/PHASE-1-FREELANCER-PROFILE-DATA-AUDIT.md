@@ -50,3 +50,15 @@
 | `industry` | Settings (`/settings`) | `ClientProfile.industry` via `GET /users/me` & `PATCH /users/me/client-profile` | **LIVE (Local)** | Migration `20261231045805_add_client_profile_fields` | Deploy migration to production |
 | `bio` | Settings (`/settings`) | `ClientProfile.bio` via `GET /users/me` & `PATCH /users/me/client-profile` | **LIVE (Local)** | Migration `20261231045805_add_client_profile_fields` | Deploy migration to production |
 | Account / Logout tab | Settings (`/settings`) | `Account` tab (renamed from `Danger Zone`) | **LIVE** | Existing `/auth/logout` | None |
+
+---
+
+## 4. Phase 2: Portfolio & External Links Data Availability (2026-12-31)
+
+| UI Section / Field | Screen(s) | Current Data Source | Status | Required Backend Support | Recommended Action |
+|---|---|---|---|---|---|
+| Portfolio Projects (`title`, `description`, `mediaUrl`, `mediaType`, `projectUrl`, `sortOrder`) | Profile (`/talent/[id]`), Settings (`/settings`) | `PortfolioItem` via `GET /users/freelancers/:id` & `/users/me/portfolio` | **LIVE (Local)** | Migration `20261231122326_add_freelancer_portfolio_and_links` | Deploy migration to production |
+| External Profile Links (`label`, `url`, `sortOrder`) | Profile (`/talent/[id]`), Settings (`/settings`) | `FreelancerLink` via `GET /users/freelancers/:id` & `/users/me/links` | **LIVE (Local)** | Migration `20261231122326_add_freelancer_portfolio_and_links` | Deploy migration to production |
+| Direct File/Image Upload | Settings (`/settings`) | URL-based (`mediaUrl`) | **MISSING (Storage)** | Object storage provider (S3 / Supabase Storage) | Future enhancement |
+| Services Card | Profile (`/talent/[id]`) | Preview derived from `headline` & `hourlyRateCents` | **MOCKED / PARTIAL** | `gigs` module | Future Phase |
+| Direct `Message` action | Profile (`/talent/[id]`) | Informational notice | **MISSING** | `messages` module | Future Phase |

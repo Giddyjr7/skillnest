@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -17,21 +19,6 @@ import {
   SessionExpiredError,
 } from "../../../src/services/api";
 import type { FreelancerPublicProfile } from "../../../src/services/apiTypes";
-
-const SAMPLE_EXTERNAL_LINKS = [
-  { label: "▶ YouTube" },
-  { label: "🎨 Behance" },
-  { label: "🌐 Portfolio Site" },
-] as const;
-
-const SAMPLE_PORTFOLIO_ITEMS = [
-  { id: "p1", type: "image" as const, duration: null },
-  { id: "p2", type: "video" as const, duration: "0:42" },
-  { id: "p3", type: "image" as const, duration: null },
-  { id: "p4", type: "image" as const, duration: null },
-  { id: "p5", type: "image" as const, duration: null },
-  { id: "p6", type: "video" as const, duration: "1:05" },
-];
 
 export default function TalentProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -238,34 +225,59 @@ export default function TalentProfileScreen() {
                 ))}
               </View>
             )}
-            <View style={styles.linkRow}>
-              {SAMPLE_EXTERNAL_LINKS.map((link) => (
-                <View key={link.label} style={styles.linkPill}>
-                  <Text style={styles.linkPillText}>{link.label}</Text>
-                </View>
-              ))}
-            </View>
+            {profile.externalLinks.length > 0 && (
+              <View style={styles.linkRow}>
+                {profile.externalLinks.map((link) => (
+                  <Pressable
+                    key={link.id}
+                    style={styles.linkPill}
+                    onPress={() => void Linking.openURL(link.url)}
+                  >
+                    <Text style={styles.linkPillText}>{link.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
           </View>
 
           <View style={[styles.sectionCard, { marginTop: 20 }]}>
             <View style={styles.portfolioHeader}>
               <Text style={styles.sectionTitle}>Portfolio</Text>
-              <Text style={styles.previewTag}>Preview layout</Text>
             </View>
-            <View style={styles.portfolioGrid}>
-              {SAMPLE_PORTFOLIO_ITEMS.map((item) => (
-                <View key={item.id} style={styles.portfolioItem}>
-                  <Text style={styles.portfolioIcon}>
-                    {item.type === "video" ? "🎬" : "🖼️"}
-                  </Text>
-                  {item.duration ? (
-                    <View style={styles.durBadge}>
-                      <Text style={styles.durText}>{item.duration}</Text>
+            {profile.portfolioItems.length === 0 ? (
+              <Text style={styles.emptyReview}>
+                No portfolio projects published yet.
+              </Text>
+            ) : (
+              <View style={styles.portfolioGrid}>
+                {profile.portfolioItems.map((item) => (
+                  <Pressable
+                    key={item.id}
+                    style={styles.portfolioItem}
+                    onPress={() => {
+                      if (item.projectUrl) void Linking.openURL(item.projectUrl);
+                    }}
+                  >
+                    {item.mediaUrl && item.mediaType === "IMAGE" ? (
+                      <Image
+                        source={{ uri: item.mediaUrl }}
+                        style={styles.portfolioImage}
+                        resizeMode="cover"
+                      />
+                    ) : (
+                      <Text style={styles.portfolioIcon}>
+                        {item.mediaType === "VIDEO" ? "🎬" : "🖼️"}
+                      </Text>
+                    )}
+                    <View style={styles.portfolioCaption}>
+                      <Text style={styles.portfolioTitle} numberOfLines={1}>
+                        {item.title}
+                      </Text>
                     </View>
-                  ) : null}
-                </View>
-              ))}
-            </View>
+                  </Pressable>
+                ))}
+              </View>
+            )}
           </View>
         </View>
 
@@ -485,7 +497,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     position: "relative",
+    overflow: "hidden",
   },
+  portfolioImage: { width: "100%", height: "100%" },
+  portfolioCaption: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: "rgba(11, 18, 32, 0.72)",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  portfolioTitle: { color: "#FFFFFF", fontSize: 11, fontWeight: "700" },
   portfolioIcon: { fontSize: 22, color: "#93A0B4" },
   durBadge: {
     position: "absolute",

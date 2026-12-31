@@ -1091,3 +1091,91 @@ export async function updateMyFreelancerProfile(
     body,
   });
 }
+
+export async function listMyPortfolio(): Promise<
+  import("./apiTypes").PortfolioItem[]
+> {
+  return request("/users/me/portfolio", { authenticated: true });
+}
+
+export async function createPortfolioItem(body: {
+  title: string;
+  description?: string;
+  category?: string;
+  skills?: string[];
+  mediaUrl?: string;
+  mediaType?: "IMAGE" | "VIDEO";
+  projectUrl?: string;
+  sortOrder?: number;
+  isPublished?: boolean;
+}): Promise<import("./apiTypes").PortfolioItem> {
+  return request("/users/me/portfolio", {
+    method: "POST",
+    authenticated: true,
+    body,
+  });
+}
+
+export async function updatePortfolioItem(
+  itemId: string,
+  body: Partial<{
+    title: string;
+    description: string;
+    category: string;
+    skills: string[];
+    mediaUrl: string;
+    mediaType: "IMAGE" | "VIDEO";
+    projectUrl: string;
+    sortOrder: number;
+    isPublished: boolean;
+  }>,
+): Promise<import("./apiTypes").PortfolioItem> {
+  return request(`/users/me/portfolio/${itemId}`, {
+    method: "PATCH",
+    authenticated: true,
+    body,
+  });
+}
+
+export async function deletePortfolioItem(itemId: string): Promise<unknown> {
+  return request(`/users/me/portfolio/${itemId}`, {
+    method: "DELETE",
+    authenticated: true,
+  });
+}
+
+export async function listMyLinks(): Promise<
+  import("./apiTypes").FreelancerLink[]
+> {
+  return request("/users/me/links", { authenticated: true });
+}
+
+export async function createFreelancerLink(body: {
+  label: string;
+  url: string;
+  sortOrder?: number;
+}): Promise<import("./apiTypes").FreelancerLink> {
+  return request("/users/me/links", {
+    method: "POST",
+    authenticated: true,
+    body,
+  });
+}
+
+export async function updateFreelancerLink(
+  linkId: string,
+  body: Partial<{ label: string; url: string; sortOrder: number }>,
+): Promise<import("./apiTypes").FreelancerLink> {
+  return request(`/users/me/links/${linkId}`, {
+    method: "PATCH",
+    authenticated: true,
+    body,
+  });
+}
+
+export async function deleteFreelancerLink(linkId: string): Promise<unknown> {
+  return request(`/users/me/links/${linkId}`, {
+    method: "DELETE",
+    authenticated: true,
+  });
+}

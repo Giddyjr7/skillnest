@@ -653,7 +653,29 @@ export interface FreelancerPublicReview {
   reviewerName: string;
 }
 
+export interface PortfolioItem {
+  id: string;
+  title: string;
+  description: string | null;
+  category: string | null;
+  skills: string[];
+  mediaUrl: string | null;
+  mediaType: "IMAGE" | "VIDEO";
+  projectUrl: string | null;
+  sortOrder: number;
+  isPublished?: boolean;
+}
+
+export interface FreelancerLink {
+  id: string;
+  label: string;
+  url: string;
+  sortOrder: number;
+}
+
 export interface FreelancerPublicProfile extends FreelancerDirectoryItem {
+  portfolioItems: PortfolioItem[];
+  externalLinks: FreelancerLink[];
   reviews: FreelancerPublicReview[];
 }
 
