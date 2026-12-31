@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { useRouter } from "expo-router";
 import { useUser } from "../../src/context/UserContext";
 import {
   ApiError,
@@ -26,17 +27,17 @@ const CATEGORIES = [
 ] as const;
 
 export default function BrowseTalentScreen() {
+  const router = useRouter();
   const { logout } = useUser();
   const { width } = useWindowDimensions();
   const isWide = width >= 900;
 
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
-  const [selectedCategories, setSelectedCategories] = useState<string[]>([
-    "Graphic Design",
-  ]);
-  const [availableOnly, setAvailableOnly] = useState(true);
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [availableOnly, setAvailableOnly] = useState(false);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
+  const [maxRateDollars, setMaxRateDollars] = useState<number | null>(null);
 
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -50,6 +51,11 @@ export default function BrowseTalentScreen() {
     try {
       const response = await listFreelancers({
         search: submittedSearch || undefined,
+        category: selectedCategories.length === 1 ? selectedCategories[0] : undefined,
+        availableOnly,
+        verifiedOnly,
+        maxHourlyRateCents:
+          maxRateDollars !== null ? maxRateDollars * 100 : undefined,
         page,
         limit: 20,
       });
@@ -68,7 +74,7 @@ export default function BrowseTalentScreen() {
     } finally {
       setLoading(false);
     }
-  }, [logout, page, submittedSearch]);
+  }, [availableOnly, logout, maxRateDollars, page, selectedCategories, submittedSearch, verifiedOnly]);
 
   useEffect(() => {
     void loadFreelancers();
@@ -138,6 +144,37 @@ export default function BrowseTalentScreen() {
             })}
           </View>
 
+          <Text style={styles.filterHeading}>Max Hourly Rate</Text>
+          <View style={styles.rateRow}>
+            {[
+              { label: "Any", value: null },
+              { label: "$50", value: 50 },
+              { label: "$100", value: 100 },
+              { label: "$150", value: 150 },
+            ].map((opt) => {
+              const active = maxRateDollars === opt.value;
+              return (
+                <Pressable
+                  key={opt.label}
+                  onPress={() => {
+                    setPage(1);
+                    setMaxRateDollars(opt.value);
+                  }}
+                  style={[styles.ratePill, active && styles.ratePillActive]}
+                >
+                  <Text
+                    style={[
+                      styles.ratePillText,
+                      active && styles.ratePillTextActive,
+                    ]}
+                  >
+                    {opt.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
           <Text style={styles.filterHeading}>Preferences</Text>
           <View style={styles.toggleRow}>
             <Text style={styles.toggleLabel}>Available now</Text>
@@ -190,8 +227,28 @@ export default function BrowseTalentScreen() {
                   .trim()
                   .charAt(0)
                   .toUpperCase();
+                const rateText =
+                  freelancer.hourlyRateCents !== null
+                    ? `$${Math.round(freelancer.hourlyRateCents / 100)}/hr`
+                    : "Rate TBD";
+                const availLabel =
+                  freelancer.availabilityStatus === "AVAILABLE"
+                    ? "Available"
+                    : freelancer.availabilityStatus === "BUSY"
+                      ? "Busy"
+                      : "Away";
+                const dotColor =
+                  freelancer.availabilityStatus === "AVAILABLE"
+                    ? "#17A34A"
+                    : freelancer.availabilityStatus === "BUSY"
+                      ? "#F5A623"
+                      : "#94A3B8";
                 return (
-                  <View key={freelancer.id} style={styles.talentRowCard}>
+                  <Pressable
+                    key={freelancer.id}
+                    style={styles.talentRowCard}
+                    onPress={() => router.push(`/talent/${freelancer.id}`)}
+                  >
                     <View style={styles.avatarMd}>
                       <Text style={styles.avatarText}>{initial}</Text>
                     </View>
@@ -201,43 +258,66 @@ export default function BrowseTalentScreen() {
                         <Text style={styles.talentName}>
                           {freelancer.displayName}
                         </Text>
-                        <Text style={styles.verifiedTick}>✓</Text>
+                        {freelancer.isVerified && (
+                          <Text style={styles.verifiedTick}>✓</Text>
+                        )}
                         <View style={styles.availBadge}>
-                          <View style={styles.dotAvailable} />
-                          <Text style={styles.availText}>Available</Text>
+                          <View
+                            style={[
+                              styles.dotAvailable,
+                              { backgroundColor: dotColor },
+                            ]}
+                          />
+                          <Text style={styles.availText}>{availLabel}</Text>
                         </View>
                       </View>
                       <Text style={styles.talentRole}>
-                        Freelancer · Joined{" "}
-                        {new Date(freelancer.joinedAt).toLocaleDateString()}
+                        {[freelancer.headline, freelancer.location]
+                          .filter(Boolean)
+                          .join(" · ") ||
+                          `Freelancer · Joined ${new Date(
+                            freelancer.joinedAt,
+                          ).toLocaleDateString()}`}
                       </Text>
+                      {freelancer.bio ? (
+                        <Text style={styles.bioPreview} numberOfLines={2}>
+                          {freelancer.bio}
+                        </Text>
+                      ) : null}
                       <View style={styles.talentTags}>
-                        <View style={styles.ttag}>
-                          <Text style={styles.ttagText}>
-                            {freelancer.ordersCount}{" "}
-                            {freelancer.ordersCount === 1 ? "Order" : "Orders"}
-                          </Text>
-                        </View>
-                        <View style={styles.ttag}>
-                          <Text style={styles.ttagText}>
-                            {freelancer.reviewsCount}{" "}
-                            {freelancer.reviewsCount === 1
-                              ? "Review"
-                              : "Reviews"}
-                          </Text>
-                        </View>
+                        {freelancer.skills.length > 0 ? (
+                          freelancer.skills.slice(0, 4).map((skill) => (
+                            <View key={skill} style={styles.ttag}>
+                              <Text style={styles.ttagText}>{skill}</Text>
+                            </View>
+                          ))
+                        ) : (
+                          <View style={styles.ttag}>
+                            <Text style={styles.ttagText}>
+                              {freelancer.ordersCount}{" "}
+                              {freelancer.ordersCount === 1 ? "Order" : "Orders"}
+                            </Text>
+                          </View>
+                        )}
                       </View>
                     </View>
 
                     <View style={styles.trcPrice}>
+                      <Text style={styles.priceAmt}>{rateText}</Text>
                       <Text style={styles.ratingText}>
-                        ★ {freelancer.reviewsCount} reviews
+                        ★{" "}
+                        {freelancer.averageRating !== null
+                          ? `${freelancer.averageRating} (${freelancer.reviewsCount})`
+                          : `${freelancer.reviewsCount} reviews`}
                       </Text>
-                      <Pressable style={styles.btnMini}>
+                      <Pressable
+                        style={styles.btnMini}
+                        onPress={() => router.push(`/talent/${freelancer.id}`)}
+                      >
                         <Text style={styles.btnMiniText}>View Profile</Text>
                       </Pressable>
                     </View>
-                  </View>
+                  </Pressable>
                 );
               })}
             </View>
@@ -376,6 +456,33 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     color: "#10172A",
   },
+  rateRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 22,
+  },
+  ratePill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#E7E9F1",
+    backgroundColor: "#FFFFFF",
+  },
+  ratePillActive: {
+    backgroundColor: "#FDE8EF",
+    borderColor: "#EC1257",
+  },
+  ratePillText: {
+    fontSize: 12.5,
+    fontWeight: "600",
+    color: "#5B6472",
+  },
+  ratePillTextActive: {
+    color: "#C10E48",
+    fontWeight: "700",
+  },
   toggleRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -482,6 +589,16 @@ const styles = StyleSheet.create({
   trcPrice: {
     alignItems: "flex-end",
     flexShrink: 0,
+  },
+  priceAmt: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: "#10172A",
+  },
+  bioPreview: {
+    fontSize: 13,
+    color: "#5B6472",
+    marginTop: 6,
   },
   ratingText: {
     fontSize: 12,

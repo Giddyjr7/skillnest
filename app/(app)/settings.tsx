@@ -5,17 +5,25 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
   useWindowDimensions,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { AppIcon, type AppIconName } from "../../src/components/AppIcon";
 import {
+  getCurrentUser,
+  getFreelancerProfile,
   listSessions,
   revokeSession,
   SessionExpiredError,
+  updateMyClientProfile,
+  updateMyFreelancerProfile,
 } from "../../src/services/api";
-import type { SessionSummary } from "../../src/services/apiTypes";
+import type {
+  AvailabilityStatus,
+  SessionSummary,
+} from "../../src/services/apiTypes";
 import { useUser } from "../../src/context/UserContext";
 
 type SettingsSection =
@@ -24,7 +32,7 @@ type SettingsSection =
   | "Notifications"
   | "Payments & Payouts"
   | "Availability"
-  | "Danger Zone";
+  | "Account";
 
 const SECTIONS: { label: SettingsSection; icon: AppIconName }[] = [
   { label: "Profile Info", icon: "person-outline" },
@@ -32,7 +40,7 @@ const SECTIONS: { label: SettingsSection; icon: AppIconName }[] = [
   { label: "Notifications", icon: "notifications-outline" },
   { label: "Payments & Payouts", icon: "card-outline" },
   { label: "Availability", icon: "time-outline" },
-  { label: "Danger Zone", icon: "warning-outline" },
+  { label: "Account", icon: "settings-outline" },
 ];
 
 export default function AccountSettingsScreen() {
@@ -45,6 +53,163 @@ export default function AccountSettingsScreen() {
   const [sessionsLoaded, setSessionsLoaded] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const [displayNameInput, setDisplayNameInput] = useState(user.name || "");
+  const [clientCompanyInput, setClientCompanyInput] = useState("");
+  const [clientLocationInput, setClientLocationInput] = useState("");
+  const [clientIndustryInput, setClientIndustryInput] = useState("");
+  const [clientBioInput, setClientBioInput] = useState("");
+  const [headlineInput, setHeadlineInput] = useState("");
+  const [locationInput, setLocationInput] = useState("");
+  const [categoryInput, setCategoryInput] = useState("");
+  const [hourlyRateInput, setHourlyRateInput] = useState("");
+  const [skillsInput, setSkillsInput] = useState("");
+  const [bioInput, setBioInput] = useState("");
+  const [availabilityInput, setAvailabilityInput] =
+    useState<AvailabilityStatus>("AVAILABLE");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [loadingProfile, setLoadingProfile] = useState(false);
+  const [profileMessage, setProfileMessage] = useState<string | null>(null);
+
+  const loadFreelancerProfile = useCallback(async () => {
+    if (user.role !== "FREELANCER" || !user.id) return;
+    setLoadingProfile(true);
+    try {
+      const p = await getFreelancerProfile(user.id);
+      setDisplayNameInput(p.displayName || "");
+      setHeadlineInput(p.headline || "");
+      setLocationInput(p.location || "");
+      setCategoryInput(p.category || "");
+      setHourlyRateInput(
+        p.hourlyRateCents !== null ? String(Math.round(p.hourlyRateCents / 100)) : "",
+      );
+      setSkillsInput(p.skills.join(", "));
+      setBioInput(p.bio || "");
+      setAvailabilityInput(p.availabilityStatus);
+    } catch (requestError) {
+      if (requestError instanceof SessionExpiredError) {
+        await logout();
+      }
+    } finally {
+      setLoadingProfile(false);
+    }
+  }, [logout, user.id, user.role]);
+
+  useEffect(() => {
+    void loadFreelancerProfile();
+  }, [loadFreelancerProfile]);
+
+  const loadClientProfile = useCallback(async () => {
+    if (user.role !== "CLIENT") return;
+    setLoadingProfile(true);
+    try {
+      const me = await getCurrentUser();
+      const profile = me.profile as {
+        displayName?: string | null;
+        company?: string | null;
+        location?: string | null;
+        industry?: string | null;
+        bio?: string | null;
+      };
+      setDisplayNameInput(profile.displayName || "");
+      setClientCompanyInput(profile.company || "");
+      setClientLocationInput(profile.location || "");
+      setClientIndustryInput(profile.industry || "");
+      setClientBioInput(profile.bio || "");
+    } catch (requestError) {
+      if (requestError instanceof SessionExpiredError) {
+        await logout();
+      }
+    } finally {
+      setLoadingProfile(false);
+    }
+  }, [logout, user.role]);
+
+  useEffect(() => {
+    void loadClientProfile();
+  }, [loadClientProfile]);
+
+  const inputStyle = {
+    borderWidth: 1,
+    borderColor: "#E2E8F0",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    fontSize: 14,
+    color: "#0F172A",
+    backgroundColor: "#FFFFFF",
+  };
+
+  const handleSaveClientProfile = async () => {
+    const trimmed = displayNameInput.trim();
+    if (trimmed.length < 2) {
+      setProfileMessage("Display name must be at least 2 characters.");
+      return;
+    }
+    setSavingProfile(true);
+    setProfileMessage(null);
+    try {
+      await updateMyClientProfile({
+        displayName: trimmed,
+        company: clientCompanyInput.trim(),
+        location: clientLocationInput.trim(),
+        industry: clientIndustryInput.trim(),
+        bio: clientBioInput.trim(),
+      });
+      setProfileMessage("Client profile updated.");
+    } catch (requestError) {
+      if (requestError instanceof SessionExpiredError) {
+        await logout();
+        return;
+      }
+      setProfileMessage(
+        requestError instanceof Error
+          ? requestError.message
+          : "Unable to save client profile.",
+      );
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleSaveFreelancerProfile = async () => {
+    setSavingProfile(true);
+    setProfileMessage(null);
+    try {
+      const rateDollars = Number(hourlyRateInput);
+      const hourlyRateCents =
+        hourlyRateInput.trim() && Number.isFinite(rateDollars) && rateDollars >= 0
+          ? Math.round(rateDollars * 100)
+          : undefined;
+      const skills = skillsInput
+        .split(",")
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0);
+      await updateMyFreelancerProfile({
+        displayName: displayNameInput.trim() || undefined,
+        headline: headlineInput.trim(),
+        location: locationInput.trim(),
+        category: categoryInput.trim(),
+        hourlyRateCents,
+        skills,
+        bio: bioInput.trim(),
+        availabilityStatus: availabilityInput,
+      });
+      setProfileMessage("Freelancer profile updated.");
+    } catch (requestError) {
+      if (requestError instanceof SessionExpiredError) {
+        await logout();
+        return;
+      }
+      setProfileMessage(
+        requestError instanceof Error
+          ? requestError.message
+          : "Unable to save profile.",
+      );
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   const loadSessions = useCallback(async () => {
     setLoading(true);
@@ -135,7 +300,7 @@ export default function AccountSettingsScreen() {
           >
             {SECTIONS.map((item) => {
               const active = section === item.label;
-              const danger = item.label === "Danger Zone";
+              const danger = false;
               return (
                 <Pressable
                   accessibilityRole="button"
@@ -195,9 +360,173 @@ export default function AccountSettingsScreen() {
                   label="Account type"
                   value={user.role === "CLIENT" ? "Client" : "Freelancer"}
                 />
-                <Text style={styles.note}>
-                  Profile editing is not currently available through the SkillNest API.
-                </Text>
+                {user.role === "FREELANCER" ? (
+                  <View style={{ marginTop: 18, gap: 10 }}>
+                    <Text style={styles.cardTitle}>Public Freelancer Profile</Text>
+                    <TextInput
+                      style={inputStyle}
+                      placeholder="Display name"
+                      value={displayNameInput}
+                      onChangeText={setDisplayNameInput}
+                    />
+                    <TextInput
+                      style={inputStyle}
+                      placeholder="Headline (e.g. Brand Designer)"
+                      value={headlineInput}
+                      onChangeText={setHeadlineInput}
+                    />
+                    <TextInput
+                      style={inputStyle}
+                      placeholder="Location (e.g. Lisbon, PT)"
+                      value={locationInput}
+                      onChangeText={setLocationInput}
+                    />
+                    <TextInput
+                      style={inputStyle}
+                      placeholder="Category (e.g. Graphic Design)"
+                      value={categoryInput}
+                      onChangeText={setCategoryInput}
+                    />
+                    <TextInput
+                      style={inputStyle}
+                      placeholder="Hourly rate in USD (e.g. 85)"
+                      keyboardType="numeric"
+                      value={hourlyRateInput}
+                      onChangeText={setHourlyRateInput}
+                    />
+                    <TextInput
+                      style={inputStyle}
+                      placeholder="Skills (comma-separated)"
+                      value={skillsInput}
+                      onChangeText={setSkillsInput}
+                    />
+                    <TextInput
+                      style={[inputStyle, { minHeight: 80, textAlignVertical: "top" }]}
+                      placeholder="Short biography"
+                      multiline
+                      value={bioInput}
+                      onChangeText={setBioInput}
+                    />
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      {(["AVAILABLE", "BUSY", "AWAY"] as const).map((st) => (
+                        <Pressable
+                          key={st}
+                          onPress={() => setAvailabilityInput(st)}
+                          style={{
+                            paddingHorizontal: 12,
+                            paddingVertical: 7,
+                            borderRadius: 8,
+                            borderWidth: 1,
+                            borderColor:
+                              availabilityInput === st ? "#EC1257" : "#E2E8F0",
+                            backgroundColor:
+                              availabilityInput === st ? "#FDE8EF" : "#FFFFFF",
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              fontWeight: "700",
+                              color:
+                                availabilityInput === st ? "#C10E48" : "#5B6472",
+                            }}
+                          >
+                            {st}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                    {profileMessage ? (
+                      <Text style={styles.note}>{profileMessage}</Text>
+                    ) : null}
+                    <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap" }}>
+                      <Pressable
+                        onPress={() => void handleSaveFreelancerProfile()}
+                        disabled={savingProfile || loadingProfile}
+                        style={{
+                          backgroundColor: "#0B1220",
+                          paddingHorizontal: 16,
+                          paddingVertical: 10,
+                          borderRadius: 10,
+                        }}
+                      >
+                        <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>
+                          {savingProfile ? "Saving..." : "Save Public Profile"}
+                        </Text>
+                      </Pressable>
+                      {user.id ? (
+                        <Pressable
+                          onPress={() => router.push(`/talent/${user.id}`)}
+                          style={{
+                            backgroundColor: "#FFFFFF",
+                            borderWidth: 1,
+                            borderColor: "#E2E8F0",
+                            paddingHorizontal: 16,
+                            paddingVertical: 10,
+                            borderRadius: 10,
+                          }}
+                        >
+                          <Text style={{ color: "#10172A", fontWeight: "700", fontSize: 13 }}>
+                            View Public Profile
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  </View>
+                ) : (
+                  <View style={{ marginTop: 18, gap: 10 }}>
+                    <Text style={styles.cardTitle}>Client Profile</Text>
+                    <TextInput
+                      style={inputStyle}
+                      placeholder="Full name / Display name"
+                      value={displayNameInput}
+                      onChangeText={setDisplayNameInput}
+                    />
+                    <TextInput
+                      style={inputStyle}
+                      placeholder="Company / Organization (optional)"
+                      value={clientCompanyInput}
+                      onChangeText={setClientCompanyInput}
+                    />
+                    <TextInput
+                      style={inputStyle}
+                      placeholder="Location (e.g. London, UK)"
+                      value={clientLocationInput}
+                      onChangeText={setClientLocationInput}
+                    />
+                    <TextInput
+                      style={inputStyle}
+                      placeholder="Industry / Category (e.g. SaaS, E-commerce)"
+                      value={clientIndustryInput}
+                      onChangeText={setClientIndustryInput}
+                    />
+                    <TextInput
+                      style={[inputStyle, { minHeight: 80, textAlignVertical: "top" }]}
+                      placeholder="About you or your business"
+                      multiline
+                      value={clientBioInput}
+                      onChangeText={setClientBioInput}
+                    />
+                    {profileMessage ? (
+                      <Text style={styles.note}>{profileMessage}</Text>
+                    ) : null}
+                    <Pressable
+                      onPress={() => void handleSaveClientProfile()}
+                      disabled={savingProfile}
+                      style={{
+                        alignSelf: "flex-start",
+                        backgroundColor: "#0B1220",
+                        paddingHorizontal: 16,
+                        paddingVertical: 10,
+                        borderRadius: 10,
+                      }}
+                    >
+                      <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 13 }}>
+                        {savingProfile ? "Saving..." : "Save Client Profile"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                )}
               </View>
             )}
 
@@ -280,7 +609,7 @@ export default function AccountSettingsScreen() {
                 message="Availability settings are not currently supported by the SkillNest API."
               />
             )}
-            {section === "Danger Zone" && (
+            {section === "Account" && (
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>Sign out of SkillNest</Text>
                 <Text style={styles.cardDescription}>

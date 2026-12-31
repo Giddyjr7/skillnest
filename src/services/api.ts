@@ -1041,13 +1041,53 @@ export async function openOrderDispute(
 
 export async function listFreelancers(params?: {
   search?: string;
+  category?: string;
+  availableOnly?: boolean;
+  verifiedOnly?: boolean;
+  maxHourlyRateCents?: number;
   page?: number;
   limit?: number;
 }): Promise<import("./apiTypes").PaginatedFreelancersResponse> {
   const qs = new URLSearchParams();
   if (params?.search) qs.set("search", params.search);
+  if (params?.category) qs.set("category", params.category);
+  if (params?.availableOnly) qs.set("availableOnly", "true");
+  if (params?.verifiedOnly) qs.set("verifiedOnly", "true");
+  if (params?.maxHourlyRateCents !== undefined) {
+    qs.set("maxHourlyRateCents", String(params.maxHourlyRateCents));
+  }
   if (params?.page) qs.set("page", String(params.page));
   if (params?.limit) qs.set("limit", String(params.limit));
   const suffix = qs.toString() ? `?${qs.toString()}` : "";
   return request(`/users/freelancers${suffix}`, { authenticated: true });
+}
+
+export async function getFreelancerProfile(
+  id: string,
+): Promise<import("./apiTypes").FreelancerPublicProfile> {
+  return request(`/users/freelancers/${id}`, { authenticated: true });
+}
+
+export async function updateMyClientProfile(body: {
+  displayName?: string;
+  company?: string;
+  location?: string;
+  industry?: string;
+  bio?: string;
+}): Promise<unknown> {
+  return request("/users/me/client-profile", {
+    method: "PATCH",
+    authenticated: true,
+    body,
+  });
+}
+
+export async function updateMyFreelancerProfile(
+  body: import("./apiTypes").UpdateFreelancerProfileRequest,
+): Promise<unknown> {
+  return request("/users/me/freelancer-profile", {
+    method: "PATCH",
+    authenticated: true,
+    body,
+  });
 }

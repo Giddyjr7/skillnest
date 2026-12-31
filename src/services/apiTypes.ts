@@ -626,12 +626,46 @@ export interface OrderDisputeItem {
   openedBy?: { id: string; email: string };
 }
 
+export type AvailabilityStatus = "AVAILABLE" | "BUSY" | "AWAY";
+
 export interface FreelancerDirectoryItem {
   id: string;
   displayName: string;
+  headline: string | null;
+  location: string | null;
+  bio: string | null;
+  skills: string[];
+  category: string | null;
+  hourlyRateCents: number | null;
+  availabilityStatus: AvailabilityStatus;
+  isVerified: boolean;
+  averageRating: number | null;
   joinedAt: string;
   ordersCount: number;
   reviewsCount: number;
+}
+
+export interface FreelancerPublicReview {
+  id: string;
+  rating: number;
+  comment: string | null;
+  createdAt: string;
+  reviewerName: string;
+}
+
+export interface FreelancerPublicProfile extends FreelancerDirectoryItem {
+  reviews: FreelancerPublicReview[];
+}
+
+export interface UpdateFreelancerProfileRequest {
+  displayName?: string;
+  headline?: string;
+  location?: string;
+  bio?: string;
+  skills?: string[];
+  category?: string;
+  hourlyRateCents?: number;
+  availabilityStatus?: AvailabilityStatus;
 }
 
 export interface PaginatedFreelancersResponse {
